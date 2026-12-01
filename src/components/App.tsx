@@ -15,6 +15,7 @@ const DATASETS: DatasetOption[] = [
   { key: "deconv_sim", label: "Spatial deconvolution, simulated (graded)" },
   { key: "dota2", label: "Dota 2 hero roles (graded)" },
   { key: "starwars8", label: "Star Wars, 8 characters × IV–VI (graded)" },
+  { key: "starwars8_crisp", label: "Star Wars, 8 characters × IV–VI (crisp: appears or not)" },
   { key: "starwars43", label: "Star Wars, 43 characters × IV–VI (graded)" },
   { key: "starwars_all", label: "Star Wars, 113 characters × I–VII (graded)" },
   { key: "fixture", label: "Correctness fixture (4 elements)" },

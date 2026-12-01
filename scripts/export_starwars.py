@@ -1,4 +1,4 @@
-"""Star Wars characters × films → three fz-1 exports (public/data/starwars8/, starwars43/, starwars_all/).
+"""Star Wars characters × films → four fz-1 exports (public/data/starwars8/, starwars8_crisp/, starwars43/, starwars_all/).
 
 Source: Gabasova (2016), Star Wars social network 1.0.1, "mentions" variant (doi:10.5281/zenodo.1411479), as packaged in
 data-raw/fuzzy_sets_datasets_complete/starwars/ (see its README.md and metadata.json).
@@ -6,6 +6,7 @@ data-raw/fuzzy_sets_datasets_complete/starwars/ (see its README.md and metadata.
 Membership(character, film) = scene count / largest scene count of any character in that film. Rows need not sum to 1.
 
   starwars8     8 named characters × Episodes IV–VI  (starwars_8characters_3films.csv)
+  starwars8_crisp  the same 8 × IV–VI, binarized: 1 = at least one scene in the film, 0 = none
   starwars43    all 43 characters  × Episodes IV–VI  (starwars_43characters_3films.csv)
   starwars_all  all 113 characters × Episodes I–VII  (derived here from source_charactersPerScene.csv)
 
@@ -55,8 +56,8 @@ def read_table(path: Path) -> tuple[list[str], list[str], np.ndarray]:
 
 
 def export(out: Path, *, title: str, names: list[str], counts: np.ndarray, denom: np.ndarray, films: list[int],
-           notes: str) -> None:
-    M = (counts / denom).astype(np.float32)
+           notes: str, kind: str = "graded") -> None:
+    M = ((counts > 0) if kind == "crisp" else counts / denom).astype(np.float32)
     X = M.astype(np.float64) - M.mean(0)
     U, S, _ = np.linalg.svd(X, full_matrices=False)
     P = U[:, :2] * S[:2]
@@ -72,7 +73,7 @@ def export(out: Path, *, title: str, names: list[str], counts: np.ndarray, denom
         sets_title="films",
         set_names=[f"Episode {FILMS[k][0]}" for k in films],
         membership=M,
-        kind="graded",
+        kind=kind,
         categories={},
         numeric=[
             {"key": "scenes", "title": "scenes (all films shown)", "unit": "", "digits": 0,
@@ -113,6 +114,10 @@ def main() -> None:
              "(IV 182, V 82, VI 56, all from Luke).")
     export(out / "starwars8", title="Star Wars, 8 characters (IV–VI)", names=chars8, counts=C43[idx8], denom=denom3,
            films=ORIGINAL, notes="Eight named characters, chosen as an introductory example (not a sample). " + note3)
+    export(out / "starwars8_crisp", title="Star Wars, 8 characters (IV–VI), crisp", names=chars8, counts=C43[idx8],
+           denom=denom3, films=ORIGINAL, kind="crisp",
+           notes="The 8-character example binarized: membership 1 if the character has at least one scene in the film, "
+                 "else 0.")
     export(out / "starwars43", title="Star Wars, 43 characters (IV–VI)", names=chars43, counts=C43, denom=denom3,
            films=ORIGINAL, notes="Every character with a recorded mention in Episodes IV, V or VI. " + note3)
 
