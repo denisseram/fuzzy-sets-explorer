@@ -29,7 +29,7 @@ const GRID = [0.2, 0.4, 0.6, 0.8];
 /** Left edge of the jitter strip and centre of an element's point in a cell (relative to the cell). */
 const JIT_X = AXIS_X - 2 - JIT_W;
 const pointDx = (x: number) => AXIS_X - 2 - PT_R - jitter(x) * (JIT_W - 2 * PT_R);
-/** Summary bars, left of the matrix, growing leftward from its edge. */
+/** Summary bars, right of the matrix (after the pin), growing rightward from 0. */
 const PAD = 22, BAR_W = 150, BAR_H = 12, GAP = 14;
 /** Header: bar key, two-axis scale, set names with their histograms. */
 const HEAD = 84, TOP_Y = 34, LOW_Y = 76;
@@ -37,8 +37,8 @@ const HEAD = 84, TOP_Y = 34, LOW_Y = 76;
 const QUERY_H = 26;
 /** Room right of the matrix for the reference label and group labels. */
 const LABEL_W = 210;
-/** Crisp sets: a narrow column per set, circles only (no cells, no right-hand labels). */
-const CRISP_CELL_W = 64, CRISP_LABEL_W = 12;
+/** Simple view: a narrow column per set, circles only; room right of the bars for the legend and group labels. */
+const CRISP_CELL_W = 64, CRISP_LABEL_W = 48, CRISP_GROUP_W = 160;
 /** The pin toggle right of the last column (rows that are not pattern rows); labels there start after it. */
 const PIN_W = 20;
 /** Snapshots: slope band + a column of mini glyphs (one dot per selected set). */
@@ -160,11 +160,11 @@ const wrapLines = (count: number, mass: number, range: number) => {
 };
 
 /**
- * A count (solid blue) or mass (white, inside the count bar) bar on the adjustable axis, growing leftward from `right`. Beyond the range it wraps (UpSet's horizon
+ * A count (solid blue) or mass (white, inside the count bar) bar on the adjustable axis, growing rightward from `left`. Beyond the range it wraps (UpSet's horizon
  * bars): each wrap is drawn narrower over the previous layer in the same colour, marked by a hatch (45°, 135°, both),
  * so colour keeps meaning the measure; beyond 3 wraps a break symbol.
  */
-function HBar({ v, range, right, cy, h, kind }: { v: number; range: number; right: number; cy: number; h: number; kind: "count" | "mass" }) {
+function HBar({ v, range, left, cy, h, kind }: { v: number; range: number; left: number; cy: number; h: number; kind: "count" | "mass" }) {
   if (!(v > 0)) return null;
   const hz = horizon(v, range);
   const px = (u: number) => (u / range) * BAR_W;
@@ -172,7 +172,7 @@ function HBar({ v, range, right, cy, h, kind }: { v: number; range: number; righ
   for (let t = 0; t <= hz.wraps; t++) {
     const len = t < hz.wraps ? range : hz.remainder;
     const hh = Math.max(1, h * (1 - 0.24 * t) - (kind === "mass" ? MASS_INSET : 0));
-    const geo = { x: right - px(len), y: cy - hh / 2, width: px(len), height: hh, rx: t ? 1 : 2 };
+    const geo = { x: left, y: cy - hh / 2, width: px(len), height: hh, rx: t ? 1 : 2 };
     layers.push(
       <g key={t}>
         <rect {...geo} className={kind === "count" ? "fu-bar fu-bar-count" : "fu-bar fu-bar-mass"} />
@@ -185,8 +185,8 @@ function HBar({ v, range, right, cy, h, kind }: { v: number; range: number; righ
       {layers}
       {hz.broken && (
         <g className="fu-break">
-          <line x1={right - BAR_W + 6} x2={right - BAR_W + 10} y1={cy + h / 2 + 1} y2={cy - h / 2 - 1} />
-          <line x1={right - BAR_W + 10} x2={right - BAR_W + 14} y1={cy + h / 2 + 1} y2={cy - h / 2 - 1} />
+          <line x1={left + BAR_W - 14} x2={left + BAR_W - 10} y1={cy + h / 2 + 1} y2={cy - h / 2 - 1} />
+          <line x1={left + BAR_W - 10} x2={left + BAR_W - 6} y1={cy + h / 2 + 1} y2={cy - h / 2 - 1} />
         </g>
       )}
     </>
@@ -290,9 +290,9 @@ export type MatrixProps = {
 
 /**
  * The fuzzy UpSet as a sticky header SVG over a scrolling body SVG; only the rows near the visible part are drawn.
- * Left: the summary bars on an adjustable two-axis scale; then the snapshots (slope lines to their rankings); then the
- * matrix: one column per selected set, one row per combination, with per-cell membership distributions at three levels
- * of detail.
+ * Left: the snapshots (their rankings, slope lines to the live rows); then the matrix: one column per selected set, one
+ * row per combination, with per-cell membership distributions at three levels of detail; then the pin and the summary
+ * bars on an adjustable two-axis scale (0 left); then the labels.
  */
 function UpsetMatrix(p: MatrixProps) {
   const { names, cols, mode, threshold, selected, reference, tip, range } = p;
@@ -316,12 +316,12 @@ function UpsetMatrix(p: MatrixProps) {
 
   // geometry
   const snapW = k * SNAP_DOT + 14;
-  const barR = PAD + BAR_W;
-  const snapX = (s: number) => barR + 8 + s * (SLOPE_W + snapW);
-  const mx = snapX(p.snapshots.length) + GAP;
+  const snapX = (s: number) => PAD + 4 + s * (snapW + SLOPE_W);
+  const mx = snapX(p.snapshots.length) + (p.snapshots.length ? 4 : 0);
   const cellW = p.simple ? CRISP_CELL_W : CELL_W, circleX = p.simple ? CRISP_CELL_W / 2 : CIRCLE_X;
   const colX = (c: number) => mx + c * cellW;
-  const W = colX(k) + (p.simple ? CRISP_LABEL_W : LABEL_W);
+  // bars after the matrix (and the pin column), 0 at barL; labels right of them
+  const barL = colX(k) + (p.simple ? GAP : PIN_W + 4), barR = barL + BAR_W, lblX = barR + 8;
   const hx = (c: number, v: number) => colX(c) + HIST_X + v * HIST_W;
   const rowName = (T: readonly number[]) => cols.filter((s) => T.includes(s)).map((i) => names[i]).join(" ∩ ") + T.filter((s) => !cols.includes(s)).map((s) => ` ∩ ${names[s]}`).join("");
   const modeName = mode === "inclusive" ? "inclusive intersection" : "exclusive intersection";
@@ -329,6 +329,7 @@ function UpsetMatrix(p: MatrixProps) {
 
   // row height (level of detail) and layout
   const counts = useMemo(() => countEntries(p.entries), [p.entries]);
+  const W = barR + (p.simple ? (counts.headers || p.query ? CRISP_GROUP_W : CRISP_LABEL_W) : LABEL_W);
   const avail = Math.max(120, vp.h - headTotal - 4);
   const hH0 = headerH(ROW_FULL);
   const focus = p.fisheye ? (hoverId ?? p.entries.find((e) => e.kind === "row" && e.combo.key === selected)?.id ?? null) : null;
@@ -381,7 +382,8 @@ function UpsetMatrix(p: MatrixProps) {
 
   const dragRange = (e: React.PointerEvent<SVGRectElement>) => {
     const svgX = e.currentTarget.getBoundingClientRect().left;
-    const set = (cx: number) => p.onRange(Math.max(1, Math.min(p.N, Math.round(top0.invert(barR - (cx - svgX + PAD))))));
+    // the hit rect starts 4 px left of barL
+    const set = (cx: number) => p.onRange(Math.max(1, Math.min(p.N, Math.round(top0.invert(cx - svgX - 4)))));
     set(e.clientX);
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
@@ -406,8 +408,8 @@ function UpsetMatrix(p: MatrixProps) {
   // fuzzy: blue = contributors, white inside = membership mass; crisp: the mass equals the count, so only the blue bar
   const bars = (count: number, mass: number, cy: number, h: number) => (
     <>
-      <HBar v={count} range={range} right={barR} cy={cy} h={h} kind="count" />
-      {!p.crisp && <HBar v={mass} range={range} right={barR} cy={cy} h={h} kind="mass" />}
+      <HBar v={count} range={range} left={barL} cy={cy} h={h} kind="count" />
+      {!p.crisp && <HBar v={mass} range={range} left={barL} cy={cy} h={h} kind="mass" />}
     </>
   );
 
@@ -455,14 +457,14 @@ function UpsetMatrix(p: MatrixProps) {
     ]);
     return (
       <Moving
-        key={it.id} id={it.id} y={it.y} prev={prevY} animate={animate} epoch={p.rank.epoch} delta={p.rank.delta.get(c.key) ?? 0} width={colX(k)} h={h}
+        key={it.id} id={it.id} y={it.y} prev={prevY} animate={animate} epoch={p.rank.epoch} delta={p.rank.delta.get(c.key) ?? 0} width={barR} h={h}
         className={pat ? "fu-row fu-row-pat" : "fu-row"} onClick={(ev) => (ev.shiftKey && !p.simple ? p.onPin(owner) : p.onSelect(owner))} aria-label={pat ? `${name}: ${pat.pattern.label}` : name}
         style={pat ? ({ "--row-c": pat.pattern.color } as React.CSSProperties) : undefined}
         onMouseEnter={p.fisheye ? () => (clearTimeout(hoverTimer.current), (hoverTimer.current = window.setTimeout(() => setHoverId(it.id), 150))) : undefined}
       >
         <rect x={PAD} y={0} width={W - PAD} height={h} fill={bg} className="fu-row-bg" />
         {pat && <rect x={PAD} y={0} width={W - PAD} height={h} fill="var(--row-c)" fillOpacity={sub ? 0.03 : 0.07} pointerEvents="none" />}
-        {h >= 9 && <line x1={PAD} x2={colX(k)} y1={h} y2={h} stroke="var(--rule-2)" />}
+        {h >= 9 && <line x1={PAD} x2={barR} y1={h} y2={h} stroke="var(--rule-2)" />}
         {pat && <rect x={PAD - 7} y={1} width={3} height={h - 2} fill="var(--row-c)" />}
         {!pat && p.query?.matches.has(c.key) && <rect x={PAD - 7} y={1} width={3} height={h - 2} fill="var(--accent)" />}
         {!pat && !p.simple && (
@@ -491,7 +493,7 @@ function UpsetMatrix(p: MatrixProps) {
           </g>
         )}
         <g onMouseMove={barTip}>
-          <rect x={PAD} y={0} width={BAR_W} height={h} fill="transparent" />
+          <rect x={barL} y={0} width={BAR_W} height={h} fill="transparent" />
           {bars(n, c.mass, cy, Math.max(2, Math.min(BAR_H, h - 6)))}
         </g>
         <g opacity={dim}>
@@ -522,9 +524,9 @@ function UpsetMatrix(p: MatrixProps) {
             );
           })}
         </g>
-        {isSel && !pat && reference && lod === "compact" && <text className="fu-ref-lbl" x={colX(k) + PIN_W} y={cy + 3.5}>{reference.label}</text>}
+        {isSel && !pat && reference && lod === "compact" && <text className="fu-ref-lbl" x={lblX} y={cy + 3.5}>{reference.label}</text>}
         {pat && lod !== "minimal" && (
-          <text className="fu-pat-lbl" x={colX(k) + 4} y={cy + 3.5}>{`${sub ? "↳ " : ""}${pat.pattern.label} — ${n.toLocaleString("en-US")} (${share})`}</text>
+          <text className="fu-pat-lbl" x={lblX} y={cy + 3.5}>{`${sub ? "↳ " : ""}${pat.pattern.label} — ${n.toLocaleString("en-US")} (${share})`}</text>
         )}
       </Moving>
     );
@@ -719,7 +721,7 @@ function UpsetMatrix(p: MatrixProps) {
             <circle key={`r${q.s}`} cx={colX(q.ci) + pointDx(ref)} cy={yOf(refV(q.j))} r={PT_R_REF} className="fu-pt-ref" data-x={ref} data-s={q.s} data-v={refV(q.j)} />
           ))}
         </g>
-        {isSel && !pat && reference && ref !== null && <text className="fu-ref-lbl" x={colX(k) + PIN_W} y={yOf(refMin) + 3.5}>{reference.label}</text>}
+        {isSel && !pat && reference && ref !== null && <text className="fu-ref-lbl" x={lblX} y={yOf(refMin) + 3.5}>{reference.label}</text>}
       </g>
     );
   };
@@ -735,9 +737,9 @@ function UpsetMatrix(p: MatrixProps) {
         onMouseMove={(ev) => tip(ev, g.label, [`${plural(a.rows, "row")}${it.collapsed ? " (collapsed)" : ""}`, `contributors: ${a.contributors} distinct`, `membership mass: ${fmt(a.mass)} — ${overlap}`, ...wrapLines(a.contributors, a.mass, range)])}
       >
         <rect x={PAD - 6} y={0.5} width={W - PAD + 6 - 4} height={h - 1} className="fu-group-bg" />
-        {/* toggle and label at the left (always in view); the summary bar along the bottom of the header */}
+        {/* toggle at the left, label right of the bars; the summary bar along the bottom of the header */}
         <text className="fu-group-tg" x={PAD - 3 + it.depth * 10} y={10}>{it.collapsed ? "▸" : "▾"}</text>
-        <text className="fu-group-lbl" x={PAD + 9 + it.depth * 10} y={9}>{g.label}</text>
+        <text className="fu-group-lbl" x={lblX + it.depth * 10} y={cy + 3.5}>{g.label}</text>
         {bars(a.contributors, a.mass, h - 4.5, 5)}
         {g.sets && cols.map((s, ci) => <Dot key={s} cx={colX(ci) + circleX} cy={cy} r={r} member={g.sets!.includes(s)} may={!g.sets!.includes(s)} />)}
       </g>
@@ -746,8 +748,8 @@ function UpsetMatrix(p: MatrixProps) {
 
   const renderStub = (it: Extract<Placed, { kind: "stub" }>) => (
     <g key={it.id} transform={`translate(0,${it.y})`} onMouseMove={(ev) => tip(ev, stubText(it.count, it.reason), [])}>
-      <rect x={PAD} y={0} width={colX(k) - PAD} height={it.h} fill="transparent" />
-      <line x1={PAD} x2={colX(k)} y1={it.h / 2} y2={it.h / 2} className="fu-stub" />
+      <rect x={PAD} y={0} width={barR - PAD} height={it.h} fill="transparent" />
+      <line x1={PAD} x2={barR} y1={it.h / 2} y2={it.h / 2} className="fu-stub" />
     </g>
   );
 
@@ -757,7 +759,8 @@ function UpsetMatrix(p: MatrixProps) {
   const liveRows = lay.items.filter((it): it is Extract<Placed, { kind: "row" }> => it.kind === "row" && it.parent === undefined);
   const liveKeys = new Set(liveRows.map((it) => it.combo.key));
   const snapLayer = p.snapshots.map((s, si) => {
-    const x0 = snapX(si), x1 = x0 + SLOPE_W, gx = x1 + 2;
+    // glyphs (the snapshot's ranking) at the left, slope lines from them to the live rows at x1
+    const gx = snapX(si) + 2, x0 = snapX(si) + snapW, x1 = x0 + SLOPE_W;
     const sy = (rank: number) => rank * pitch + pitch / 2;
     const els: ReactNode[] = [];
     for (const it of liveRows) {
@@ -767,8 +770,8 @@ function UpsetMatrix(p: MatrixProps) {
         if (ly < top || ly > bottom) continue;
         els.push(
           <g key={`m${it.id}`} onMouseMove={(ev) => tip(ev, rowName(it.combo.sets), [`not in snapshot (${s.label})`])}>
-            <line x1={x0 + 2} x2={x0 + 12} y1={ly} y2={ly} className="fu-slope-miss" markerEnd="url(#fu-arrow)" />
-            <rect x={x0} y={ly - 4} width={16} height={8} fill="transparent" />
+            <line x1={x1 - 2} x2={x1 - 12} y1={ly} y2={ly} className="fu-slope-miss" markerEnd="url(#fu-arrow)" />
+            <rect x={x1 - 16} y={ly - 4} width={16} height={8} fill="transparent" />
           </g>,
         );
         continue;
@@ -777,7 +780,7 @@ function UpsetMatrix(p: MatrixProps) {
       if (Math.max(ly, ty) < top || Math.min(ly, ty) > bottom) continue;
       const dr = snapDelta[si].get(it.combo.key) ?? 0;
       const cls = dr > 0 ? "fu-slope fu-slope-up" : dr < 0 ? "fu-slope fu-slope-down" : "fu-slope";
-      els.push(<line key={`l${it.id}`} x1={x0} x2={x1} y1={ly} y2={ty} className={cls} />);
+      els.push(<line key={`l${it.id}`} x1={x0} x2={x1} y1={ty} y2={ly} className={cls} />);
     }
     s.keys.forEach((key, rank) => {
       const y = sy(rank);
@@ -789,7 +792,7 @@ function UpsetMatrix(p: MatrixProps) {
           <rect x={gx - 2} y={y - pitch / 2} width={snapW} height={pitch} fill="transparent" />
           {cols.map((c, ci) => <circle key={c} cx={gx + 4 + ci * SNAP_DOT} cy={y} r={sr.sets.includes(c) ? 1.8 : 1.1} fill={sr.sets.includes(c) ? "var(--ink)" : "var(--axis)"} />)}
           {sr.sets.some((c) => !cols.includes(c)) && <text className="bar-hd" x={gx + 4 + k * SNAP_DOT} y={y + 3}>+</text>}
-          {missing && <line x1={gx - 3} x2={gx - 13} y1={y} y2={y} className="fu-slope-miss" markerEnd="url(#fu-arrow)" />}
+          {missing && <line x1={x0 - 1} x2={x0 + 9} y1={y} y2={y} className="fu-slope-miss" markerEnd="url(#fu-arrow)" />}
         </g>,
       );
     });
@@ -798,7 +801,7 @@ function UpsetMatrix(p: MatrixProps) {
 
   // ---- header --------------------------------------------------------------------------------------------------------
 
-  const labelPos = scaleLabels.map((l) => ({ ...l, x: barR - top0(l.v) })).sort((a, b) => a.x - b.x);
+  const labelPos = scaleLabels.map((l) => ({ ...l, x: barL + top0(l.v) })).sort((a, b) => a.x - b.x);
   const stagger = labelPos.map((l, i) => (i > 0 && Math.abs(l.x - labelPos[i - 1].x) < 14 ? 1 : 0));
 
   return (
@@ -814,33 +817,33 @@ function UpsetMatrix(p: MatrixProps) {
             </defs>
             <g className="bar-lbl">
               {p.crisp ? (<>
-                <rect x={PAD} y={4} width={14} height={9} rx={2} className="fu-bar-count" />
-                <text x={PAD + 19} y={12}>elements</text>
+                <rect x={barL} y={4} width={14} height={9} rx={2} className="fu-bar-count" />
+                <text x={barL + 19} y={12}>elements</text>
               </>) : (<>
-                <rect x={PAD} y={4} width={14} height={9} rx={2} className="fu-bar-count" />
-                <text x={PAD + 19} y={12}>contributors</text>
-                <rect x={PAD + 88} y={4} width={14} height={9} rx={2} className="fu-bar-count" />
-                <rect x={PAD + 88} y={4 + MASS_INSET / 2} width={14} height={9 - MASS_INSET} rx={1} className="fu-bar-mass" />
-                <text x={PAD + 107} y={12}>mass</text>
+                <rect x={barL} y={4} width={14} height={9} rx={2} className="fu-bar-count" />
+                <text x={barL + 19} y={12}>contributors</text>
+                <rect x={barL + 88} y={4} width={14} height={9} rx={2} className="fu-bar-count" />
+                <rect x={barL + 88} y={4 + MASS_INSET / 2} width={14} height={9 - MASS_INSET} rx={1} className="fu-bar-mass" />
+                <text x={barL + 107} y={12}>mass</text>
               </>)}
               {range < Math.max(p.R, p.G ?? 0, p.query?.agg.contributors ?? 0) && (
                 <g onMouseMove={(ev) => tip(ev, "Wrap: past the range", ["a bar longer than the range wraps: each further range is a narrower layer", "hatched 45°, then 135°, then both; beyond that two white slashes"])}>
-                  <rect x={PAD + 138} y={4} width={14} height={9} rx={2} className="fu-bar-count" />
-                  <rect x={PAD + 138} y={4} width={14} height={9} rx={2} fill={hatchOf("count", 1)} />
-                  <text x={PAD + 157} y={12}>wrap</text>
+                  <rect x={barL + 138} y={4} width={14} height={9} rx={2} className="fu-bar-count" />
+                  <rect x={barL + 138} y={4} width={14} height={9} rx={2} fill={hatchOf("count", 1)} />
+                  <text x={barL + 157} y={12}>wrap</text>
                 </g>
               )}
             </g>
-            {/* top axis: 0 to N; the shaded part is the lower axis's range */}
-            <line x1={barR - BAR_W} x2={barR} y1={TOP_Y} y2={TOP_Y} className="fu-axis" />
-            <rect x={barR - top0(Math.min(range, p.N))} y={TOP_Y - 3} width={top0(Math.min(range, p.N))} height={6} className="fu-range" />
-            <line x1={barR - top0(Math.min(range, p.N))} x2={barR - BAR_W} y1={TOP_Y + 3} y2={LOW_Y} className="fu-zoom" />
-            <line x1={barR} x2={barR} y1={TOP_Y + 3} y2={LOW_Y} className="fu-zoom" />
+            {/* top axis: 0 (left) to N; the shaded part is the lower axis's range */}
+            <line x1={barL} x2={barR} y1={TOP_Y} y2={TOP_Y} className="fu-axis" />
+            <rect x={barL} y={TOP_Y - 3} width={top0(Math.min(range, p.N))} height={6} className="fu-range" />
+            <line x1={barL} x2={barL} y1={TOP_Y + 3} y2={LOW_Y} className="fu-zoom" />
+            <line x1={barL + top0(Math.min(range, p.N))} x2={barR} y1={TOP_Y + 3} y2={LOW_Y} className="fu-zoom" />
             <rect
-              x={barR - BAR_W - 4} y={TOP_Y - 8} width={BAR_W + 8} height={16} fill="transparent" className="fu-range-hit" onPointerDown={dragRange}
+              x={barL - 4} y={TOP_Y - 8} width={BAR_W + 8} height={16} fill="transparent" className="fu-range-hit" onPointerDown={dragRange}
               onMouseMove={(ev) => tip(ev, "Bar scale", [`range ${range} of ${p.N} elements`, "drag along this axis, or click R, G or U, to set the range", "bars longer than the range wrap (up to 3 times)"])}
             />
-            <circle cx={barR - top0(Math.min(range, p.N))} cy={TOP_Y} r={4} className="fu-range-handle" pointerEvents="none" />
+            <circle cx={barL + top0(Math.min(range, p.N))} cy={TOP_Y} r={4} className="fu-range-handle" pointerEvents="none" />
             {labelPos.map((l, i) => (
               <g key={l.key} className="fu-scale-lbl" onClick={() => p.onRange(Math.max(1, l.v))} onMouseMove={(ev) => tip(ev, l.title, ["click: set the bar range to this value"])}>
                 <line x1={l.x} x2={l.x} y1={TOP_Y - 3} y2={TOP_Y} className="fu-axis" />
@@ -848,12 +851,12 @@ function UpsetMatrix(p: MatrixProps) {
               </g>
             ))}
             {/* lower axis: the bars' range */}
-            <line x1={barR - BAR_W} x2={barR} y1={LOW_Y} y2={LOW_Y} className="fu-axis" />
-            <text className="bar-hd" x={barR} y={LOW_Y - 4} textAnchor="middle">0</text>
+            <line x1={barL} x2={barR} y1={LOW_Y} y2={LOW_Y} className="fu-axis" />
+            <text className="bar-hd" x={barL} y={LOW_Y - 4} textAnchor="middle">0</text>
             {lowTicks.map((t) => (
               <g key={t}>
-                <line x1={barR - low(t)} x2={barR - low(t)} y1={LOW_Y - 3} y2={LOW_Y} className="fu-axis" />
-                <text className="bar-hd" x={barR - low(t)} y={LOW_Y - 5} textAnchor="middle">{t}</text>
+                <line x1={barL + low(t)} x2={barL + low(t)} y1={LOW_Y - 3} y2={LOW_Y} className="fu-axis" />
+                <text className="bar-hd" x={barL + low(t)} y={LOW_Y - 5} textAnchor="middle">{t}</text>
               </g>
             ))}
             {/* snapshot column labels */}
@@ -894,7 +897,7 @@ function UpsetMatrix(p: MatrixProps) {
               >
                 <rect x={PAD - 6} y={1} width={W - PAD + 6 - 4} height={QUERY_H - 3} className="fu-query-bg" />
                 {bars(p.query.agg.contributors, p.query.agg.mass, QUERY_H / 2, BAR_H)}
-                <text className="fu-query-lbl" x={mx + 4} y={QUERY_H / 2 + 4}>
+                <text className="fu-query-lbl" x={lblX} y={QUERY_H / 2 + 4}>
                   Query: {p.query.text} — {p.query.agg.rows ? plural(p.query.agg.rows, "combination") : "no combination matches"}
                 </text>
               </g>

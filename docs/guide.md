@@ -105,8 +105,8 @@ Under the title: "Showing 37 of 412 nonzero combinations" (section 11.2).
   mode), membership 0 left to 1 right.
 - **Circles** (one size) joined by a **connector** mark the sets of a row. They only identify the combination and
   never encode membership. Sets outside the row are light empty dots.
-- **Summary bars** left of the matrix, on one shared axis "elements", growing leftward: the blue bar is the number of
-  **contributors**, the white bar inside it (thinner, right-aligned) the **membership mass** in the active mode; with
+- **Summary bars** right of the matrix, on one shared axis "elements", growing rightward from 0: the blue bar is the
+  number of **contributors**, the white bar inside it (thinner, left-aligned) the **membership mass** in the active mode; with
   crisp data they are equal and only the blue bar is drawn. Mass ≤ contributors, since each
   contributor adds at most 1; their ratio is the mean contribution. The axis range is adjustable (section 11.6); by
   default it is the largest inclusive row (fixed across modes), so bars can be compared when switching.
@@ -172,7 +172,7 @@ For the reference element *x* and the selected row *T* (Full rows):
   horizontally and never leaves the range of the two points it joins, so the profile's lowest point is *x*'s minimum.
   The curve is drawn under the points; *x*'s points are larger and red. A one-set row has no curve.
 - **Dashed line** at `referenceValue = min over i ∈ T of m(x, i)` (original values, also in threshold mode), across
-  the cells of *T*, with the label right of the matrix, e.g. "E1: min(A, B) = 0.70". Its tooltip adds *x*'s
+  the cells of *T*, with the label right of the bars, e.g. "E1: min(A, B) = 0.70". Its tooltip adds *x*'s
   memberships and metadata. Compact rows: a red tick across each strip.
 - **Exclusive mode**: the line still shows the inclusive minimum; a red band from `outsideMaximum` to `insideMinimum`
   spans the cells of *T*: its height is exactly `component(x, T)` (with *m'* in threshold mode).
@@ -222,7 +222,7 @@ Pattern rows partition the row: their contributors add up to the row's, and thei
 contributor's value in the row: the inclusive minimum of m', or the component) add up to the row's mass. They use the
 row design (bars, points, violins, ribbons, circles) in the pattern's colour, with a light tint and a colour mark at
 the left edge; the circles show high sets as filled discs and low sets as rings (equal rows: half-tone discs); the
-label right of the matrix reads, e.g., "Comedy high · Drama low — 372 (25 %)". In Auto the selected row's pattern
+label right of the bars reads, e.g., "Comedy high · Drama low — 372 (25 %)". In Auto the selected row's pattern
 rows are Full. They are display only: sorting, filters, groups, queries and snapshots use the rows. Clicking a
 pattern row selects its row; the reference element's profile is also drawn in the pattern row that contains it.
 
@@ -336,7 +336,7 @@ main thread, so no Web Worker is used.
 ### 11.3 Aggregation (Group by)
 
 None | Degree | Set | Pairs | Set → pairs. Group headers have a shaded framed background, ▸/▾ (click to collapse;
-a collapsed group becomes one stub), the label at the left, and a summary bar along the bottom of the header:
+a collapsed group becomes one stub) at the left, the label right of the bars, and a summary bar along the bottom of the header:
 mass = sum of the rows' masses (tooltip in inclusive mode: "sum of row masses (rows overlap)"), contributors =
 distinct elements over the rows. No histograms in headers. Set and pair headers draw the grouping sets as dark circles
 and the other sets as "may" (light circle with a dark dot). By set and by pairs repeat rows across groups. By pairs,
@@ -418,9 +418,9 @@ back to it.
 ### 11.11 Snapshots and rank comparison
 
 **Snapshot** stores the ranking of the rows that pass the filters (key, rank, mass, count) with its settings (mode,
-τ or τ_i, sort, filters); at most 2, a third replaces the oldest; ✕ removes one. Each is drawn right of the bars as a
+τ or τ_i, sort, filters); at most 2, a third replaces the oldest; ✕ removes one. Each is drawn left of the matrix as a
 narrow column of mini glyphs (one dot per selected set) in the snapshot's order, labelled "inclusive, τ = 0.3" or
-"exclusive, τ off", with slope lines from the live rows (green: ranked higher now, red: lower, grey: same). A row
+"exclusive, τ off", with slope lines from the glyphs to the live rows (green: ranked higher now, red: lower, grey: same). A row
 missing on one side gets a short arrow and a tooltip ("not in snapshot" / "not in the live chart"). After any change
 of mode, τ, sort or filters, rows that moved up flash green and rows that moved down red (opacity 0.25 for one rank up
 to 0.7 for 10 or more), fading over 2 s, while rows move to their new position (400 ms). Typical use: snapshot at
