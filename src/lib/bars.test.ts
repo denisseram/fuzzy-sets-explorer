@@ -17,13 +17,15 @@ describe("horizon wraps as texture", () => {
     // range 1: row A has 3 contributors (2 wraps) and mass 1.6 (1 wrap)
     const svg = renderMatrix(fx, ["A", "B", "C"], "inclusive", null, null, false, new Set(), 1);
     const a = rowOf(svg, "A");
-    expect(a.match(/fill="url\(#fu-hatch-dark-a\)"/g)).toHaveLength(1);
-    expect(a.match(/fill="url\(#fu-hatch-dark-b\)"/g)).toHaveLength(1);
+    // the blue contributors bar gets white hatches, the white mass bar dark ones
     expect(a.match(/fill="url\(#fu-hatch-light-a\)"/g)).toHaveLength(1);
-    expect(a).not.toMatch(/fu-hatch-light-b|fu-hatch-[a-z]+-x/);
+    expect(a.match(/fill="url\(#fu-hatch-light-b\)"/g)).toHaveLength(1);
+    expect(a.match(/fill="url\(#fu-hatch-dark-a\)"/g)).toHaveLength(1);
+    expect(a).not.toMatch(/fu-hatch-dark-b|fu-hatch-[a-z]+-x/);
     expect(svg).not.toMatch(/color-mix\([^)]*black/);
-    // the wrap layers of the light bar have no fill of their own (stacked tints would darken them)
-    expect(a.match(/class="fu-bar fu-bar-out" style="fill-opacity:0"/g)).toHaveLength(2);
+    // 3 layers of the contributors bar, 2 of the mass bar inside it
+    expect(a.match(/class="fu-bar fu-bar-count"/g)).toHaveLength(3);
+    expect(a.match(/class="fu-bar fu-bar-mass"/g)).toHaveLength(2);
     // the patterns are defined once, and the legend explains them
     for (const id of ["dark-a", "dark-b", "dark-x", "light-a", "light-b", "light-x"]) expect(svg.match(new RegExp(`id="fu-hatch-${id}"`, "g"))).toHaveLength(1);
     expect(svg).toContain(">wrap</text>");
@@ -31,13 +33,25 @@ describe("horizon wraps as texture", () => {
   it("beyond 3 wraps: the cross-hatch layer and the break slashes", () => {
     const svg = renderMatrix(fx, ["A", "B", "C"], "inclusive", null, null, false, new Set(), 0.5);
     const a = rowOf(svg, "A"); // 3 contributors = 6 ranges of 0.5: broken
-    expect(a).toContain("url(#fu-hatch-dark-x)");
+    expect(a).toContain("url(#fu-hatch-light-x)");
     expect(a).toContain('class="fu-break"');
   });
   it("no wrap at the default range: no hatch and no legend swatch", () => {
     const svg = renderMatrix(fx, ["A", "B", "C"], "inclusive", null, null);
     expect(svg).not.toMatch(/fill="url\(#fu-hatch/);
     expect(svg).not.toContain(">wrap</text>");
+  });
+});
+
+describe("simple view: circles and bars only", () => {
+  it("keeps the contributors and mass bars, drops points, violins, cells and header histograms", () => {
+    const full = renderMatrix(fx, ["A", "B", "C"], "inclusive", "0,1", null);
+    const simple = renderMatrix(fx, ["A", "B", "C"], "inclusive", "0,1", null, false, new Set(), fx.N, true);
+    for (const cls of ["fu-pt", "fu-grid", "fu-hist-axis"]) expect(full).toContain(cls);
+    for (const cls of ["fu-pt", "fu-grid", "fu-hist-axis", "fu-tg", "fu-pin"]) expect(simple).not.toContain(cls);
+    expect(simple).toContain('class="fu-bar fu-bar-count"');
+    expect(simple).toContain('class="fu-bar fu-bar-mass"');
+    expect(simple).toContain(">mass</text>");
   });
 });
 

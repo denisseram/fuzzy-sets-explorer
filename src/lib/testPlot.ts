@@ -8,7 +8,7 @@ import { displayEntries, referenceLabel } from "./upsetView";
 import { violinCells, violinMaxOf } from "./violin";
 
 const noop = () => {};
-export function renderMatrix(d: Memberships, names: string[], mode: Mode, selKey: string | null, refX: number | null, profileAll = false, open: ReadonlySet<string> = new Set(), range = d.N) {
+export function renderMatrix(d: Memberships, names: string[], mode: Mode, selKey: string | null, refX: number | null, profileAll = false, open: ReadonlySet<string> = new Set(), range = d.N, simple = false) {
   const K = names.map((_, i) => i);
   const combos = mode === "inclusive" ? inclusiveCombos(d, K).combos : additiveCombos(d, K);
   const detail = (c: (typeof combos)[number]) => rowDetail(d, c.sets, c.contributors, K, null);
@@ -24,7 +24,7 @@ export function renderMatrix(d: Memberships, names: string[], mode: Mode, selKey
     };
   }
   const props: MatrixProps = {
-    names, cols: K, mode, threshold: null, lod: "auto", compactStyle: "strip", fisheye: false, crisp: false, open, onToggleOpen: noop,
+    names, cols: K, mode, threshold: null, lod: "auto", compactStyle: "strip", fisheye: false, crisp: false, simple, open, onToggleOpen: noop,
     entries: displayEntries(combos, null, new Set(), null, { open, of: (c) => patternRows(d, c, K, null, mode, { names, cols: K }) }),
     N: d.N, range, R: Math.max(...combos.map((c) => c.contributors.length)), G: null, onRange: noop, maxBin: Math.max(1, maxBinOf(combos.map(detail))), detail,
     violinMax: violinMaxOf(violinCells(combos, detail, (c, j) => values(c).values[j])), values,

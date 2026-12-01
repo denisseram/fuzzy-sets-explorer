@@ -26,8 +26,8 @@ Identities, per element and per mass:
 
 $$\mathrm{inc}(x, T) = \sum_{S \supseteq T} c(x, S), \qquad \sum_S c(x, S) = \max_{i \in K} m(x, i)$$
 
-**Contributors** of a row: elements with a value $> 0$ in it. Bars: outline = contributors, solid = membership mass,
-on one axis (mass ≤ contributors).
+**Contributors** of a row: elements with a value $> 0$ in it. Bars: blue = contributors, white bar inside it =
+membership mass, on one axis (mass ≤ contributors). Crisp data: one blue bar (mass = contributors).
 
 **Threshold mode** (optional): $m'(x, i) = m(x, i)$ if $m(x, i) \ge \tau$, else $0$; everything above uses $m'$.
 A **ring** marks a set outside a row when at least a share (20 % by default) of the row's contributors have

@@ -15,6 +15,7 @@ const DATASETS: DatasetOption[] = [
   { key: "deconv_sim", label: "Spatial deconvolution, simulated (graded)" },
   { key: "dota2", label: "Dota 2 hero roles (graded)" },
   { key: "starwars8", label: "Star Wars, 8 characters × IV–VI (graded)" },
+  { key: "starwars8_simple", data: "starwars8", view: "simple", label: "Star Wars, 8 characters × IV–VI (graded, simple: bars only)" },
   { key: "starwars8_crisp", label: "Star Wars, 8 characters × IV–VI (crisp: appears or not)" },
   { key: "starwars43", label: "Star Wars, 43 characters × IV–VI (graded)" },
   { key: "starwars_all", label: "Star Wars, 113 characters × I–VII (graded)" },
@@ -32,15 +33,17 @@ export default function App() {
   });
   const [cache, setCache] = useState<Record<string, Dataset>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const opt = DATASETS.find((d) => d.key === which)!;
   const ds = cache[which] ?? null;
   const error = errors[which] ?? null;
 
   useEffect(() => {
     if (cache[which] || errors[which]) return;
-    loadFz(which)
-      .then((d) => setCache((c) => ({ ...c, [which]: d })))
+    // the entry's key is the dataset id, so two views of one folder are separate datasets (fresh plot state)
+    loadFz(opt.data ?? which)
+      .then((d) => setCache((c) => ({ ...c, [which]: { ...d, id: which } })))
       .catch((e: Error) => setErrors((p) => ({ ...p, [which]: e.message })));
-  }, [which, cache, errors]);
+  }, [which, opt, cache, errors]);
   useEffect(() => {
     const url = new URL(window.location.href);
     url.searchParams.set("dataset", which);
@@ -51,7 +54,7 @@ export default function App() {
     <div className={`app${import.meta.env.DEV ? " dev" : ""}`}>
       <TitleBar datasets={DATASETS} which={which} onWhich={setWhich} current={ds} />
       <main className="cols">
-        {ds ? <Explorer key={ds.id} ds={ds} /> : (
+        {ds ? <Explorer key={ds.id} ds={ds} simple={opt.view === "simple"} /> : (
           <section className="col col-upset panel">{error && <p className="panel-note">Could not load the data: {error}</p>}</section>
         )}
       </main>
@@ -65,7 +68,7 @@ export default function App() {
   );
 }
 
-function Explorer({ ds }: { ds: Dataset }) {
+function Explorer({ ds, simple }: { ds: Dataset; simple: boolean }) {
   // validation before any calculation: invalid elements are excluded, never set to 0
   const { data, issues } = useMemo(() => validateMemberships(ds.ids, ds.sets.P, ds.sets.names.length, { float32: true }), [ds]);
   return (
@@ -89,10 +92,17 @@ function Explorer({ ds }: { ds: Dataset }) {
               the number of {ds.obsWord} in the row (exclusive: in exactly these {ds.sets.title}; inclusive: in at least
               these). Filters, Group by, Sort, Query, Neighbourhood and Snapshot work as for graded sets.
             </>
+          ) : simple ? (
+            <><br /><br />
+              <strong>Simple view</strong>: circles and bars only, no points or distributions. <strong>Bars</strong>: blue =
+              contributors ({ds.obsWord} with a membership above 0 in the row), the white bar inside it = membership mass
+              (the sum of their values), on one axis. Filters, Group by, Sort, Query, Neighbourhood and Snapshot work as in
+              the full view.
+            </>
           ) : (<>
           <br /><br />
-          <strong>Bars</strong>: outline = contributors (elements with a value above 0 in the row), solid = membership mass
-          (the sum of their values), on one axis. <strong>Cells</strong>: one point per contributor at its original
+          <strong>Bars</strong>: blue = contributors (elements with a value above 0 in the row), the white bar inside it =
+          membership mass (the sum of their values), on one axis. <strong>Cells</strong>: one point per contributor at its original
           membership in that set (0 bottom, 1 top), and a half violin of the same values (smoothed counts, one scale for
           all). <strong>Reference element</strong>: click a point (or pick it in the field) to draw that element's
           profile across the row and a dashed line at its minimum over the row's sets (every row it contributes to opens
@@ -116,7 +126,7 @@ function Explorer({ ds }: { ds: Dataset }) {
       {data.N === 0 ? (
         <p className="fu-excl fu-error">No valid {ds.obsWord}: {issues.length} problems ({issues.slice(0, 3).map((s) => `${s.id}: ${s.detail}`).join("; ")}).</p>
       ) : (
-        <FuzzyUpset ds={ds} data={data} issues={issues} />
+        <FuzzyUpset ds={ds} data={data} issues={issues} simple={simple} />
       )}
       <p className="panel-note data-note">
         {data.N} {ds.obsWord}. {ds.notes} <span className="data-src">Data: {ds.attribution}</span>

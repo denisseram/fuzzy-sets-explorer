@@ -105,8 +105,9 @@ Under the title: "Showing 37 of 412 nonzero combinations" (section 11.2).
   mode), membership 0 left to 1 right.
 - **Circles** (one size) joined by a **connector** mark the sets of a row. They only identify the combination and
   never encode membership. Sets outside the row are light empty dots.
-- **Summary bars** left of the matrix, on one shared axis "elements", growing leftward: the outline is the number of
-  **contributors**, the solid bar the **membership mass** in the active mode. Mass ≤ contributors, since each
+- **Summary bars** left of the matrix, on one shared axis "elements", growing leftward: the blue bar is the number of
+  **contributors**, the white bar inside it (thinner, right-aligned) the **membership mass** in the active mode; with
+  crisp data they are equal and only the blue bar is drawn. Mass ≤ contributors, since each
   contributor adds at most 1; their ratio is the mean contribution. The axis range is adjustable (section 11.6); by
   default it is the largest inclusive row (fixed across modes), so bars can be compared when switching.
 - **Points and half violins**: in each cell of a set in the row, above the circle (section 4).
@@ -275,8 +276,8 @@ Threshold τ = 0.5, β = ½, share 20 % (E1's C = 0.5 reaches τ):
   1 of 2); equal high / middle / low #a8325f, #d55181, #e99ab8; "Other" grey #9a9894.
   Ribbons: navy at 18 % in rows, the pattern colour at 35 % in pattern rows. Ink (#16191D): circles and connector. Light grey (#E4E5EA): empty dots.
   Grey (#8C9099): rings and their histograms. Red (#E4002B): the reference profile, line, band, label and τ marks.
-- Horizon wraps (bars past the range): the measure's colour plus a hatch (ink lines at 45 % on the light bar, white
-  lines on the solid bar), never a darker colour.
+- Horizon wraps (bars past the range): the measure's colour plus a hatch (white lines on the blue contributors bar,
+  ink lines at 45 % on the white mass bar), never a darker colour.
 - Compact strips: ink at opacity 0.1 + 0.85 · count / max (grayscale on the shared count scale).
 - Rank changes: green #2E8540 (moved up), red #B91C1C (moved down); stubs #D5D7DD.
 - Rows: Full 86 px (Auto: 80–86; plot area 56 px over a 24 px circle strip), Compact 24 px (Auto: 12–79), Minimal
@@ -376,8 +377,8 @@ Clicking a label, or dragging along the top axis, sets the range of the lower ax
 axis). The default range is the largest single-set count, widened to the largest group and the query result, so no bar
 wraps until the user sets a smaller range. A bar longer than the range wraps around (UpSet's horizon bars): each further range is drawn over the previous
 layer, narrower (−24 % height), in the **same colour** as its measure and marked by a **hatch**: 45° for the first
-wrap, 135° for the second, both for the third. The colour keeps meaning the measure (light = contributors, solid =
-mass); the texture means "past the range" (dark lines on the light bar, white lines on the solid bar). Beyond 3 wraps
+wrap, 135° for the second, both for the third. The colour keeps meaning the measure (blue = contributors, white =
+mass); the texture means "past the range" (white lines on the blue bar, dark lines on the white bar). Beyond 3 wraps
 a break symbol (two white slashes) marks the bar. Count and mass bars wrap independently. While the range is shorter
 than the largest row, group or query, the legend shows a hatched swatch "wrap", and bar tooltips add, e.g., "longer than the
 range (400): contributors 3 × range + 120, mass 1 × range + 40".

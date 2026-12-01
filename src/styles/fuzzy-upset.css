@@ -179,12 +179,12 @@
 .fu-tg text { font-size: 11px; fill: var(--ink-3); }
 .fu-tg:hover text { fill: var(--accent); }
 .fu-row-pat .fu-pt { fill: var(--row-c); fill-opacity: .7; }
-.fu-row-pat .fu-bar-out { fill: var(--row-c); fill-opacity: .12; stroke: var(--row-c); }
-.fu-row-pat .fu-bar-in { fill: var(--row-c); }
+.fu-row-pat .fu-bar-count { fill: var(--row-c); }
 .fu-pat-lbl { font-family: "Poppins", system-ui, sans-serif; font-size: 10px; fill: var(--ink-2); }
 .fu-bar { transition: x .25s ease, width .25s ease; }
-.fu-bar-out { fill: var(--accent); fill-opacity: .1; stroke: var(--accent); stroke-width: 1; }
-.fu-bar-in { fill: var(--accent); }
+/* summary bars: contributors solid blue; the membership mass a white bar inside it (fuzzy data only) */
+.fu-bar-count { fill: var(--accent); }
+.fu-bar-mass { fill: var(--panel); }
 /* wraps past the range (horizon bars): a hatch over the layer, never a darker colour */
 .fu-hatch-dark line { stroke: var(--ink); stroke-opacity: .45; stroke-width: 1; }
 .fu-hatch-light line { stroke: var(--panel); stroke-width: 1; }

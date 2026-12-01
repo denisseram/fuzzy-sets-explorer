@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { Dataset } from "../lib/dataset";
 
-export type DatasetOption = { key: string; label: string };
+/**
+ * A menu entry. data: the folder under public/data/ (default: key), so one dataset can be offered in several views;
+ * view "simple": circles and bars only (no points, violins or membership histograms).
+ */
+export type DatasetOption = { key: string; label: string; data?: string; view?: "simple" };
 
 /** The dataset button's icon (public/dataset_icon.svg), under the site's base path. */
 const ICON = `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}dataset_icon.svg`;
