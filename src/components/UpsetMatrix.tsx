@@ -37,6 +37,8 @@ const HEAD = 84, TOP_Y = 34, LOW_Y = 76;
 const QUERY_H = 26;
 /** Room right of the matrix for the reference label and group labels. */
 const LABEL_W = 210;
+/** Crisp sets: a narrow column per set, circles only (no cells, no right-hand labels). */
+const CRISP_CELL_W = 64, CRISP_LABEL_W = 12;
 /** The pin toggle right of the last column (rows that are not pattern rows); labels there start after it. */
 const PIN_W = 20;
 /** Snapshots: slope band + a column of mini glyphs (one dot per selected set). */
@@ -256,6 +258,8 @@ export type MatrixProps = {
   groupAgg: (g: Group) => Agg;
   query: { text: string; agg: Agg; matches: ReadonlySet<string> } | null;
   selected: string | null;
+  /** Crisp memberships (0 or 1): a plain UpSet without distributions, pins or patterns; the caller passes a fixed lod. */
+  crisp: boolean;
   /** Rows kept at Full height in any level-of-detail setting, to compare their distributions; the pin toggles one. */
   pinned: ReadonlySet<string>;
   onPin: (key: string) => void;
@@ -312,8 +316,9 @@ function UpsetMatrix(p: MatrixProps) {
   const barR = PAD + BAR_W;
   const snapX = (s: number) => barR + 8 + s * (SLOPE_W + snapW);
   const mx = snapX(p.snapshots.length) + GAP;
-  const colX = (c: number) => mx + c * CELL_W;
-  const W = colX(k) + LABEL_W;
+  const cellW = p.crisp ? CRISP_CELL_W : CELL_W, circleX = p.crisp ? CRISP_CELL_W / 2 : CIRCLE_X;
+  const colX = (c: number) => mx + c * cellW;
+  const W = colX(k) + (p.crisp ? CRISP_LABEL_W : LABEL_W);
   const hx = (c: number, v: number) => colX(c) + HIST_X + v * HIST_W;
   const rowName = (T: readonly number[]) => cols.filter((s) => T.includes(s)).map((i) => names[i]).join(" ∩ ") + T.filter((s) => !cols.includes(s)).map((s) => ` ∩ ${names[s]}`).join("");
   const modeName = mode === "inclusive" ? "inclusive intersection" : "exclusive intersection";
@@ -417,12 +422,19 @@ function UpsetMatrix(p: MatrixProps) {
     const dim = selected && !isSel && !isPin && !p.refRows.has(owner) && !p.focusMode ? 0.45 : 1;
     const bg = isSel && !pat ? "var(--accent-bg)" : "var(--panel)";
     const name = rowName(c.sets);
-    const cxs = cols.flatMap((s, ci) => (c.sets.includes(s) ? [colX(ci) + CIRCLE_X] : []));
+    const cxs = cols.flatMap((s, ci) => (c.sets.includes(s) ? [colX(ci) + circleX] : []));
     const share = pat ? `${((100 * n) / Math.max(1, pat.parentCount)).toFixed(0)} %` : "";
     // rows of 2+ sets open into pattern rows; count groups ("High in 3 of 10") open into their patterns
-    const canOpen = n > 0 && (pat ? pat.pattern.openable : c.sets.length > 1);
+    const canOpen = !p.crisp && n > 0 && (pat ? pat.pattern.openable : c.sets.length > 1);
     const sub = pat?.pattern.depth === 2;
-    const barTip = (ev: React.MouseEvent) => tip(ev, pat ? `${name} · ${pat.pattern.label}` : name, pat ? [
+    const barTip = (ev: React.MouseEvent) => tip(ev, pat ? `${name} · ${pat.pattern.label}` : name, p.crisp ? [
+      modeName,
+      plural(n),
+      ...p.snapshots.map((s) => {
+        const sr = s.rows.get(c.key);
+        return `${s.label}: ${sr ? `rank ${sr.rank + 1}, ${plural(sr.count)}` : "not in snapshot"}`;
+      }),
+    ] : pat ? [
       modeName,
       `contributors: ${n} of ${pat.parentCount} (${share}${sub ? " of the group" : ""})`,
       `membership mass: ${fmt(c.mass)}${n ? ` (mean ${fmt(c.mass / n)} per contributor)` : ""}`,
@@ -440,7 +452,7 @@ function UpsetMatrix(p: MatrixProps) {
     return (
       <Moving
         key={it.id} id={it.id} y={it.y} prev={prevY} animate={animate} epoch={p.rank.epoch} delta={p.rank.delta.get(c.key) ?? 0} width={colX(k)} h={h}
-        className={pat ? "fu-row fu-row-pat" : "fu-row"} onClick={(ev) => (ev.shiftKey ? p.onPin(owner) : p.onSelect(owner))} aria-label={pat ? `${name}: ${pat.pattern.label}` : name}
+        className={pat ? "fu-row fu-row-pat" : "fu-row"} onClick={(ev) => (ev.shiftKey && !p.crisp ? p.onPin(owner) : p.onSelect(owner))} aria-label={pat ? `${name}: ${pat.pattern.label}` : name}
         style={pat ? ({ "--row-c": pat.pattern.color } as React.CSSProperties) : undefined}
         onMouseEnter={p.fisheye ? () => (clearTimeout(hoverTimer.current), (hoverTimer.current = window.setTimeout(() => setHoverId(it.id), 150))) : undefined}
       >
@@ -449,7 +461,7 @@ function UpsetMatrix(p: MatrixProps) {
         {h >= 9 && <line x1={PAD} x2={colX(k)} y1={h} y2={h} stroke="var(--rule-2)" />}
         {pat && <rect x={PAD - 7} y={1} width={3} height={h - 2} fill="var(--row-c)" />}
         {!pat && p.query?.matches.has(c.key) && <rect x={PAD - 7} y={1} width={3} height={h - 2} fill="var(--accent)" />}
-        {!pat && (
+        {!pat && !p.crisp && (
           <g
             className={`fu-pin${isPin ? " on" : ""}`} role="button" aria-pressed={isPin} aria-label={`${isPin ? "Unpin" : "Pin"} ${name}`}
             transform={`translate(${colX(k) + 2},${cy - 7})`} onClick={(ev) => (ev.stopPropagation(), p.onPin(owner))}
@@ -479,17 +491,17 @@ function UpsetMatrix(p: MatrixProps) {
           {bars(n, c.mass, cy, Math.max(2, Math.min(BAR_H, h - 6)))}
         </g>
         <g opacity={dim}>
-          {cols.map((s, ci) => !c.sets.includes(s) && !rings.has(s) && <Dot key={s} cx={colX(ci) + CIRCLE_X} cy={cy} r={r} member={false} />)}
+          {cols.map((s, ci) => !c.sets.includes(s) && !rings.has(s) && <Dot key={s} cx={colX(ci) + circleX} cy={cy} r={r} member={false} />)}
           {cxs.length > 1 && <line x1={Math.min(...cxs)} x2={Math.max(...cxs)} y1={cy} y2={cy} stroke={pat ? "var(--row-c)" : "var(--ink)"} strokeWidth={isSel && !pat ? Math.min(3.5, r) : Math.min(2.5, r * 0.8)} />}
         </g>
-        {lod === "full" && fullCells(c, h, det, rings, isSel, dim, name, owner, pat)}
-        {lod === "compact" && compactCells(c, h, det, rings, isSel, dim, bg, name, pat)}
+        {!p.crisp && lod === "full" && fullCells(c, h, det, rings, isSel, dim, name, owner, pat)}
+        {!p.crisp && lod === "compact" && compactCells(c, h, det, rings, isSel, dim, bg, name, pat)}
         <g opacity={dim}>
           {cols.map((s, ci) => {
             const member = c.sets.includes(s);
             const ring = rings.get(s);
             if (!member && !ring) return null;
-            const cx = colX(ci) + CIRCLE_X;
+            const cx = colX(ci) + circleX;
             const tau = tauOf(threshold, s);
             return (
               <g
@@ -723,7 +735,7 @@ function UpsetMatrix(p: MatrixProps) {
         <text className="fu-group-tg" x={PAD - 3 + it.depth * 10} y={10}>{it.collapsed ? "▸" : "▾"}</text>
         <text className="fu-group-lbl" x={PAD + 9 + it.depth * 10} y={9}>{g.label}</text>
         {bars(a.contributors, a.mass, h - 4.5, 5)}
-        {g.sets && cols.map((s, ci) => <Dot key={s} cx={colX(ci) + CIRCLE_X} cy={cy} r={r} member={g.sets!.includes(s)} may={!g.sets!.includes(s)} />)}
+        {g.sets && cols.map((s, ci) => <Dot key={s} cx={colX(ci) + circleX} cy={cy} r={r} member={g.sets!.includes(s)} may={!g.sets!.includes(s)} />)}
       </g>
     );
   };
@@ -797,10 +809,15 @@ function UpsetMatrix(p: MatrixProps) {
               </marker>
             </defs>
             <g className="bar-lbl">
-              <rect x={PAD} y={4} width={14} height={9} rx={2} className="fu-bar-out" />
-              <text x={PAD + 19} y={12}>contributors</text>
-              <rect x={PAD + 88} y={4} width={14} height={9} rx={2} className="fu-bar-in" />
-              <text x={PAD + 107} y={12}>mass</text>
+              {p.crisp ? (<>
+                <rect x={PAD} y={4} width={14} height={9} rx={2} className="fu-bar-in" />
+                <text x={PAD + 19} y={12}>elements</text>
+              </>) : (<>
+                <rect x={PAD} y={4} width={14} height={9} rx={2} className="fu-bar-out" />
+                <text x={PAD + 19} y={12}>contributors</text>
+                <rect x={PAD + 88} y={4} width={14} height={9} rx={2} className="fu-bar-in" />
+                <text x={PAD + 107} y={12}>mass</text>
+              </>)}
               {range < Math.max(p.R, p.G ?? 0, p.query?.agg.contributors ?? 0) && (
                 <g onMouseMove={(ev) => tip(ev, "Wrap: past the range", ["a bar longer than the range wraps: each further range is a narrower layer", "hatched 45°, then 135°, then both; beyond that two white slashes"])}>
                   <rect x={PAD + 138} y={4} width={14} height={9} rx={2} className="fu-bar-out" />
@@ -843,12 +860,17 @@ function UpsetMatrix(p: MatrixProps) {
                 <text className="fu-snap-x" x={snapX(si) + SLOPE_W + snapW - 6} y={44} role="button" aria-label={`Remove snapshot ${si + 1}`} onClick={() => p.onRemoveSnapshot(s.id)}>✕</text>
               </g>
             ))}
-            {/* column headers: name, histogram of memberships > 0 (τ_i marked), the 0–1 axis */}
+            {/* column headers: name, histogram of memberships > 0 (τ_i marked), the 0–1 axis; crisp: the name only */}
             {cols.map((i, c) => {
               const tau = tauOf(threshold, i);
-              return (
+              return p.crisp ? (
                 <g key={i} className="fu-col-head" onPointerDown={(e) => p.onHeaderDown(i, e)} onMouseMove={(ev) => tip(ev, names[i], p.headTip(i))}>
-                  <rect x={colX(c) + 2} y={0} width={CELL_W - 4} height={HEAD - 2} fill="transparent" />
+                  <rect x={colX(c) + 2} y={0} width={cellW - 4} height={HEAD - 2} fill="transparent" />
+                  <text className="fu-set" x={colX(c) + circleX} y={HEAD - 10} textAnchor="middle">{names[i].length > 10 ? names[i].slice(0, 9) + "…" : names[i]}</text>
+                </g>
+              ) : (
+                <g key={i} className="fu-col-head" onPointerDown={(e) => p.onHeaderDown(i, e)} onMouseMove={(ev) => tip(ev, names[i], p.headTip(i))}>
+                  <rect x={colX(c) + 2} y={0} width={cellW - 4} height={HEAD - 2} fill="transparent" />
                   <text className="fu-set" x={hx(c, 0.5)} y={13} textAnchor="middle">{names[i].length > 16 ? names[i].slice(0, 15) + "…" : names[i]}</text>
                   <HistBars x={hx(c, 0)} y={20} w={HIST_W} h={36} counts={p.headHists[c]} max={p.headMax} tau={tau} />
                   <text className="bar-hd" x={hx(c, 0)} y={HEAD - 10} textAnchor="middle">0</text>

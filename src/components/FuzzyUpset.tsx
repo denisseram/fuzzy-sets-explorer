@@ -319,11 +319,11 @@ export default function FuzzyUpset({ ds, data, issues }: { ds: Dataset; data: Me
   const headTip = useCallback((i: number) => {
     const sim = names.map((_, j) => j).filter((j) => j !== i).sort((a, b) => J[i * L + b] - J[i * L + a]).slice(0, 3);
     return [
-      `sigma-count ${sigma[i].toFixed(1)}; histogram of its memberships > 0`,
+      crisp ? `${sigma[i]} ${ds.obsWord}` : `sigma-count ${sigma[i].toFixed(1)}; histogram of its memberships > 0`,
       `most similar: ${sim.map((j) => `${names[j]} ${J[i * L + j].toFixed(2)}`).join(", ")} (fuzzy Jaccard)`,
       K.length > 1 ? "drag out of the header row to deselect" : "at least one set",
     ];
-  }, [names, J, L, sigma, K.length]);
+  }, [names, J, L, sigma, K.length, crisp, ds.obsWord]);
   const headHists = useMemo(() => cols.map((i) => setHists[i]), [cols, setHists]);
   /** Histogram of every membership > 0 in the selected sets (behind the τ slider). */
   const tauHist = useMemo(() => positiveHistogram(data, cols), [data, cols]);
@@ -427,19 +427,19 @@ export default function FuzzyUpset({ ds, data, issues }: { ds: Dataset; data: Me
                     <button aria-pressed={mode === "additive"} onClick={() => setMode("additive")} title="Membership above the element's memberships in the other selected sets; the masses add up">Exclusive intersections</button>
                   </div>
                 </div>
-                <div className="fs-btns">
+                {!crisp && <div className="fs-btns">
                   <button
                     className="fc-btn" aria-pressed={thActive} disabled={crisp} onClick={() => setThOn(!thOn)}
                     title={crisp ? "Crisp memberships (0 or 1): τ has no effect" : thOn ? "Turn threshold mode off" : "Count only memberships that reach τ"}
                   >
                     Threshold{thActive ? (perSetOn ? " per set" : ` τ = ${tauLive.toFixed(2)}`) : ""}
                   </button>
-                </div>
+                </div>}
               </section>
               <section className="fs-group">
                 <p className="fs-title">Rows</p>
                 <label className="fs-field"><span className="fc-lbl">Sort</span>
-                  <select value={sortBy} onChange={(e) => setSortBy(e.target.value as SortBy)}>{SORTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
+                  <select value={sortBy} onChange={(e) => setSortBy(e.target.value as SortBy)}>{SORTS.filter(([v]) => !crisp || v === "degree" || v === "contributors").map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
                 </label>
                 <label className="fs-field"><span className="fc-lbl">Group by</span>
                   <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)}>{GROUPS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
@@ -447,6 +447,7 @@ export default function FuzzyUpset({ ds, data, issues }: { ds: Dataset; data: Me
                 <label className="fs-field" title="Column order; rows sorted by degree break ties by this order"><span className="fc-lbl">Set order</span>
                   <select value={setOrder} onChange={(e) => setSetOrder(e.target.value as SetOrder)}>{ORDERS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
                 </label>
+                {!crisp && (<>
                 <label className="fs-field" title="Level of detail per cell: Full = points and half violin, Compact = vertical grayscale strip, Minimal = circles only. Auto: the selected row (and the fish-eye focus) Full, the others at the largest level at which all rows fit"><span className="fc-lbl">Rows</span>
                   <select value={lod} onChange={(e) => setLod(e.target.value as LodSetting)}>{LODS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
                 </label>
@@ -464,6 +465,7 @@ export default function FuzzyUpset({ ds, data, issues }: { ds: Dataset; data: Me
                   </div>
                   <p className="fp-hint">Pin rows with the pin at their right end (or Shift-click) to see their violins together.</p>
                 </div>
+                </>)}
               </section>
               <section className="fs-group">
                 <p className="fs-title">Select rows</p>
@@ -521,7 +523,7 @@ export default function FuzzyUpset({ ds, data, issues }: { ds: Dataset; data: Me
                     </div>
                     {query && <p className="fp-hint">{query.agg.rows ? `${query.agg.rows} of ${sorted.length} shown combinations match` : "No shown combination matches."}</p>}
                   </Popover>
-                  <Popover side label="Patterns" badge={openShown ? String(openShown) : null} title="Split rows by the joint pattern of their contributors' memberships (▸ on a row opens one)">
+                  {!crisp && <Popover side label="Patterns" badge={openShown ? String(openShown) : null} title="Split rows by the joint pattern of their contributors' memberships (▸ on a row opens one)">
                     <p className="panel-title">Patterns</p>
                     <p className="fp-hint">
                       A row opens (▸) into pattern rows: all high, each mix of high and low, all low, and about equal (high, middle,
@@ -541,11 +543,12 @@ export default function FuzzyUpset({ ds, data, issues }: { ds: Dataset; data: Me
                       <span className="fp-hint">max − min</span>
                     </label>
                     <p className="fp-hint">Equal rows: high if the mean is ≥ {num(cut + 0.1)}, low if &lt; {num(cut - 0.1)}, middle otherwise.</p>
-                  </Popover>
+                  </Popover>}
                 </div>
               </section>
               <section className="fs-group">
                 <p className="fs-title">Selected row</p>
+                {!crisp && (<>
                 <div className="fs-field">
                   <label className="fc-lbl" htmlFor="fu-ref">Reference element</label>
                   <div className="fs-ref">
@@ -561,6 +564,8 @@ export default function FuzzyUpset({ ds, data, issues }: { ds: Dataset; data: Me
                 <label className="fc-check" title="Show every row the reference element contributes to at Full detail (points and violins), with its points highlighted and its profile; off: only in the selected row">
                   <input type="checkbox" checked={profileAll} onChange={(e) => setProfileAll(e.target.checked)} /> Open all its rows
                 </label>
+                </>)}
+                {crisp && !selCombo && <p className="fp-hint">Click a row to select it.</p>}
                 {selCombo && (
                   <div className="fs-field" title="Lattice distance |T Δ S|: the number of sets added or removed">
                     <span className="fc-lbl">Neighbourhood</span>
@@ -593,17 +598,17 @@ export default function FuzzyUpset({ ds, data, issues }: { ds: Dataset; data: Me
                 <button
                   key={i} className="chip shelf-chip" disabled={full} onPointerDown={full ? undefined : (e) => startDrag(i, "add", e)}
                   onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), addSet(i))}
-                  title={full ? `At most ${MAX_SETS} sets` : `${names[i]}: sigma-count ${sigma[i].toFixed(1)}. Click or drag into the header row to select`}
+                  title={full ? `At most ${MAX_SETS} sets` : `${names[i]}: ${crisp ? `${sigma[i]} ${ds.obsWord}` : `sigma-count ${sigma[i].toFixed(1)}`}. Click or drag into the header row to select`}
                 >
                   {short(names[i], 18)}
-                  <MiniHist counts={setHists[i]} max={setHistMax} tau={thActive ? (perSetOn ? taus[i] : tau) : null} />
+                  {!crisp && <MiniHist counts={setHists[i]} max={setHistMax} tau={thActive ? (perSetOn ? taus[i] : tau) : null} />}
                 </button>
               );
             })}
             {!shelf.length && <span className="fp-hint">all sets selected</span>}
           </div>
           <UpsetMatrix
-            names={names} cols={cols} mode={mode} threshold={threshold} entries={entries} lod={lod} compactStyle={compactStyle} fisheye={fisheye}
+            names={names} cols={cols} mode={mode} threshold={threshold} entries={entries} lod={crisp ? "compact" : lod} compactStyle={compactStyle} fisheye={!crisp && fisheye} crisp={crisp}
             N={data.N} range={range} R={R} G={G} onRange={onRange} maxBin={maxBin} violinMax={violinMax} detail={detail} groupAgg={groupAgg} query={query}
             values={values} refElem={refMark ? refX : null} elemLabel={elemLabel} onPick={onPick} profileAll={profileAll} refRows={refRows} open={open} onToggleOpen={onToggleOpen}
             selected={selected} pinned={pinned} onPin={onPin} focusMode={!!keep} reference={refMark} onSelect={onSelect} onToggleGroup={onToggleGroup} tip={tip} onLeave={onLeave}

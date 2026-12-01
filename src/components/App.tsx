@@ -71,7 +71,7 @@ function Explorer({ ds }: { ds: Dataset }) {
   return (
     <section className="col col-upset panel" id="upset">
       <p className="panel-title">
-        Fuzzy UpSet
+        {ds.sets.kind === "crisp" ? "UpSet" : "Fuzzy UpSet"}
         <InfoPopover label="About this view">
           <strong>Rows</strong> are the combinations of the selected {ds.sets.title} (up to 20) with a membership mass
           above 0; black circles joined by a line mark the sets of a row (they only identify it). Every{" "}
@@ -83,6 +83,13 @@ function Explorer({ ds }: { ds: Dataset }) {
           <strong>Exclusive intersections</strong>: it counts with how far that smallest membership exceeds its largest
           membership in the other selected sets. These parts add up: summed over every row containing a combination they
           give its inclusive value, and summed over all rows they give the element's largest membership.
+          {ds.sets.kind === "crisp" ? (
+            <><br /><br />
+              <strong>Crisp sets</strong>: every membership is 0 or 1, so this is a plain UpSet plot. <strong>Bars</strong>:
+              the number of {ds.obsWord} in the row (exclusive: in exactly these {ds.sets.title}; inclusive: in at least
+              these). Filters, Group by, Sort, Query, Neighbourhood and Snapshot work as for graded sets.
+            </>
+          ) : (<>
           <br /><br />
           <strong>Bars</strong>: outline = contributors (elements with a value above 0 in the row), solid = membership mass
           (the sum of their values), on one axis. <strong>Cells</strong>: one point per contributor at its original
@@ -103,9 +110,7 @@ function Explorer({ ds }: { ds: Dataset }) {
           selected, Neighbourhood keeps the rows within 1–3 set changes. Clear selection (or Escape, one step at a time)
           returns to the view without a selection; Unpin all unpins every pinned row. The scale above the bars sets their range
           (longer bars wrap). Snapshot stores the ranking to compare it with later settings (e.g. another τ).
-          {ds.sets.kind === "crisp" && (
-            <><br /><br /><strong>Crisp sets</strong>: memberships are 0 or 1, so the threshold has no effect.</>
-          )}
+          </>)}
         </InfoPopover>
       </p>
       {data.N === 0 ? (
