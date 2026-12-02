@@ -59,7 +59,8 @@ export default function FuzzyUpset({ ds, data, issues, simple = false }: { ds: D
   const L = data.L;
   const crisp = useMemo(() => isCrisp(data), [data]);
   // circles and bars only: no points, violins or membership histograms, and no controls that need them (threshold,
-  // patterns, pins, reference element, levels of detail). Always for crisp data; for graded data on request.
+  // patterns, pins, reference element, levels of detail). Always for crisp data; for graded data on request, where the
+  // threshold stays available (it changes the contributors, so the bars).
   const plain = crisp || simple;
   const sigma = useMemo(() => sigmaCounts(data), [data]);
   const J = useMemo(() => jaccardMatrix(data), [data]);
@@ -109,7 +110,7 @@ export default function FuzzyUpset({ ds, data, issues, simple = false }: { ds: D
 
   // ---- computation -------------------------------------------------------------------------------------------------
 
-  const thActive = thOn && !plain;
+  const thActive = thOn && !crisp;
   const cutKey = !thActive ? "off" : perSetOn ? taus.join(",") : String(tau);
   const threshold = useMemo<Threshold | null>(
     () => (thActive ? { tau, beta, share, perSet: perSetOn ? taus : null } : null),
@@ -430,7 +431,7 @@ export default function FuzzyUpset({ ds, data, issues, simple = false }: { ds: D
                     <button aria-pressed={mode === "additive"} onClick={() => setMode("additive")} title="Membership above the element's memberships in the other selected sets; the masses add up">Exclusive intersections</button>
                   </div>
                 </div>
-                {!plain && <div className="fs-btns">
+                {!crisp && <div className="fs-btns">
                   <button
                     className="fc-btn" aria-pressed={thActive} disabled={crisp} onClick={() => setThOn(!thOn)}
                     title={crisp ? "Crisp memberships (0 or 1): τ has no effect" : thOn ? "Turn threshold mode off" : "Count only memberships that reach τ"}

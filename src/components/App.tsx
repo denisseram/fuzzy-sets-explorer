@@ -96,8 +96,10 @@ function Explorer({ ds, simple }: { ds: Dataset; simple: boolean }) {
             <><br /><br />
               <strong>Simple view</strong>: circles and bars only, no points or distributions. <strong>Bars</strong>: blue =
               contributors ({ds.obsWord} with a membership above 0 in the row), the white bar inside it = membership mass
-              (the sum of their values), on one axis. Filters, Group by, Sort, Query, Neighbourhood and Snapshot work as in
-              the full view.
+              (the sum of their values), on one axis. <strong>Threshold</strong>: memberships below τ count as 0, so
+              the bars count only {ds.obsWord} that reach τ; a grey ring marks a set outside the row that enough
+              contributors nearly reach (from β·τ up to τ). Filters, Group by, Sort, Query, Neighbourhood and Snapshot
+              work as in the full view.
             </>
           ) : (<>
           <br /><br />
