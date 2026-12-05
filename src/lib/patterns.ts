@@ -2,7 +2,7 @@
 // high and the other low, all low, about equal), the pattern rows that partition a row, and the binned ribbons between
 // neighbouring set axes. Pure and tested; the rows come from fuzzyDecomposition.ts.
 
-import { binOf, N_BINS, tauOf, TAU_EPS, thresholded, type Combo, type Memberships, type Mode, type RowValues, type Threshold } from "./fuzzyDecomposition.ts";
+import { binOf, N_BINS, tauOf, TAU_EPS, thresholded, type Combo, type Memberships, type Mode, type RowValues, type Threshold, type TNorm } from "./fuzzyDecomposition.ts";
 
 /** A membership at or above the cut is "high". */
 export const PATTERN_CUT = 0.5;
@@ -73,36 +73,40 @@ const EQUAL_ORDER = ["E:high", "E:middle", "E:low"];
 export const highColor = (n: number, k: number) =>
   n >= k ? "var(--pat-high)" : n <= 0 ? "var(--pat-low)" : `color-mix(in oklab, var(--pat-mixed-many) ${Math.round((100 * n) / k)}%, var(--pat-mixed-few))`;
 
-type Opts = PatternOptions & { names: readonly string[]; cols: readonly number[] };
+/** `tnorm`: the t-norm of the row values (default min). */
+type Opts = PatternOptions & { names: readonly string[]; cols: readonly number[]; tnorm?: TNorm };
 type Groups = Map<string, { idx: number[]; mass: number }>;
 
 /**
- * Contributors grouped by pattern id, with the sum of their values in the row (inclusive: min over T of m'; additive:
- * the component). `pos` lists T's positions in column order: classify() sees the values in column order, so the "H:"
+ * Contributors grouped by pattern id, with the sum of their values in the row (inclusive: min or product over T of m';
+ * additive: the component). `pos` lists T's positions in column order: classify() sees the values in column order, so the "H:"
  * positions are column positions.
  */
-function groupContributors(d: Memberships, T: readonly number[], contributors: readonly number[], K: readonly number[], th: Threshold | null, mode: Mode, pos: number[], opts: PatternOptions): Groups {
+function groupContributors(d: Memberships, T: readonly number[], contributors: readonly number[], K: readonly number[], th: Threshold | null, mode: Mode, pos: number[], opts: PatternOptions & { tnorm?: TNorm }): Groups {
   const k = T.length, L = d.L;
   const tauT = T.map((i) => tauOf(th, i));
   const outside = K.filter((j) => !T.includes(j));
   const tauO = outside.map((j) => tauOf(th, j));
   const groups: Groups = new Map();
+  const product = opts.tnorm === "product";
   const v = new Float64Array(k);
   for (const x of contributors) {
-    let inside = Infinity;
+    let inside = product ? 1 : Infinity;
     for (let p = 0; p < k; p++) {
       v[p] = d.P[x * L + T[pos[p]]];
       const t = thresholded(d.P[x * L + T[p]], tauT[p]);
-      if (t < inside) inside = t;
+      if (product) inside *= t;
+      else if (t < inside) inside = t;
     }
     let value = inside;
     if (mode === "additive") {
-      let out = 0;
+      let out = product ? 1 : 0;
       for (let q = 0; q < outside.length; q++) {
         const t = thresholded(d.P[x * L + outside[q]], tauO[q]);
-        if (t > out) out = t;
+        if (product) out *= 1 - t;
+        else if (t > out) out = t;
       }
-      value = Math.max(0, inside - out);
+      value = product ? inside * out : Math.max(0, inside - out);
     }
     const id = classify(v, opts);
     let g = groups.get(id);

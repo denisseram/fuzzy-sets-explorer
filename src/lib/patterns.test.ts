@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { additiveCombos, histogram, inclusiveCombos, validateMemberships, type Memberships, type Threshold } from "./fuzzyDecomposition";
+import { additiveCombos, histogram, inclusiveCombos, modeCombos, validateMemberships, type Memberships, type Threshold } from "./fuzzyDecomposition";
 import { classify, highColor, MAX_PATTERN_ROWS, patternChildren, patternRows, ribbonCounts, ribbonGeometry } from "./patterns";
 import { autoFullRows, autoRowHeight, displayEntries, layout, lodOf, rowHeight } from "./upsetView";
 import { renderMatrix } from "./testPlot";
@@ -62,7 +62,7 @@ describe("pattern rows", () => {
     expect(patternRows(fx, a, K3, null, "inclusive", { names: NAMES, cols: K3 })).toEqual([]);
     expect(patternRows(fx, { sets: [A, B], key: "0,1", mass: 0, contributors: [] }, K3, null, "inclusive", { names: NAMES, cols: K3 })).toEqual([]);
   });
-  it("partition: disjoint, cover the row, masses add up (200 random datasets, both modes, τ and per-set τ)", () => {
+  it("partition: disjoint, cover the row, masses add up (200 random datasets, both modes and t-norms, τ and per-set τ)", () => {
     for (let t = 0; t < 200; t++) {
       const L = 2 + (t % 6);
       const d = data(Array.from({ length: 5 + Math.floor(rnd() * 40) }, (_, x) => [`x${x}`, ...Array.from({ length: L }, value)] as [string, ...number[]]));
@@ -70,9 +70,13 @@ describe("pattern rows", () => {
       const kind = t % 3;
       const tau = () => Math.round((0.05 + rnd() * 0.9) / 0.05) * 0.05;
       const th: Threshold | null = kind === 0 ? null : { tau: tau(), beta: 0.5, share: 0.2, perSet: kind === 2 ? K.map(tau) : null };
-      const opts = { names: NAMES, cols: K, cut: [0.5, 0.3, 0.7][t % 3], eps: [0.15, 0, 0.3][t % 3] };
-      for (const [mode, combos] of [["inclusive", inclusiveCombos(d, K, th).combos], ["additive", additiveCombos(d, K, th)]] as const)
+      const base = { names: NAMES, cols: K, cut: [0.5, 0.3, 0.7][t % 3], eps: [0.15, 0, 0.3][t % 3] };
+      for (const [mode, combos, tnorm] of [
+        ["inclusive", inclusiveCombos(d, K, th).combos, "min"], ["additive", additiveCombos(d, K, th), "min"],
+        ["inclusive", modeCombos(d, K, "inclusive", th, {}, "product").combos, "product"], ["additive", modeCombos(d, K, "additive", th, {}, "product").combos, "product"],
+      ] as const)
         for (const c of combos) {
+          const opts = { ...base, tnorm };
           const rows = patternRows(d, c, K, th, mode, opts);
           if (c.sets.length < 2) continue;
           const all = rows.flatMap((r) => r.contributors).sort((a, b) => a - b);

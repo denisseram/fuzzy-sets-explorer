@@ -10,12 +10,20 @@
 //               = length of the α range in which x's crisp pattern is exactly S    (crisp exclusive intersection)
 //
 // Identities: inclusiveMembership(x, T) = Σ_{S ⊇ T} component(x, S), and Σ_S component(x, S) = max_{i∈K} m(x, i).
+// Product t-norm (TNorm "product"): the probabilistic reading, as if the set memberships were independent:
+//
+//   inclusive:  inclusiveMembership(x, T) = ∏_{i∈T} m(x, i)
+//   additive:   component(x, S) = ∏_{i∈S} m(x, i) · ∏_{j∈K\S} (1 − m(x, j))
+//
+// Identities: inclusiveMembership(x, T) = Σ_{S ⊇ T} component(x, S), and Σ_S component(x, S) = 1 − ∏_{i∈K} (1 − m(x, i))
+// (probabilistic sum). On crisp memberships both t-norms give the same rows.
+//
 // Threshold mode replaces every membership below τ_i by 0 (m'(x, i) = m(x, i) if m(x, i) ≥ τ_i, else 0; τ_i = τ unless
 // per-set thresholds are on) and then applies the same definitions to m'.
 //
-// Neither mode builds the 2^|K| combinations: additive rows come from per-element chains (additiveCombos), inclusive
-// rows from a level-wise enumeration with anti-monotone pruning (inclusiveCombos). The brute-force definitions are
-// kept in bruteForce.ts as test oracles.
+// No mode builds the 2^|K| combinations: min additive rows come from per-element chains (additiveCombos); inclusive
+// rows and product additive rows from a level-wise enumeration with anti-monotone pruning (inclusiveCombos). The
+// brute-force definitions are kept in bruteForce.ts as test oracles.
 
 /** Tolerance when comparing a membership with τ (τ comes from a 0.05-step slider: 0.15000000000000002). */
 export const TAU_EPS = 1e-12;
@@ -152,22 +160,39 @@ export function truncatedMatrix(d: Memberships, K: readonly number[], th: Thresh
 
 // ---- per element ---------------------------------------------------------------------------------------------------
 
-/** min over T of the values (values indexed by set). */
-export function inclusiveMembership(values: ArrayLike<number>, T: readonly number[]): number {
+/** The t-norm of the intersections: minimum (α-cuts) or algebraic product (probabilistic). */
+export type TNorm = "min" | "product";
+
+/** min (or product) over T of the values (values indexed by set). */
+export function inclusiveMembership(values: ArrayLike<number>, T: readonly number[], tnorm: TNorm = "min"): number {
+  if (!T.length) return 0;
+  if (tnorm === "product") {
+    let m = 1;
+    for (const i of T) m *= values[i];
+    return m;
+  }
   let m = Infinity;
   for (const i of T) if (values[i] < m) m = values[i];
-  return T.length ? m : 0;
+  return m;
 }
 
-/** min over S, max over K \ S (0 when S = K), and the component max(0, inside − outside). */
-export function componentParts(values: ArrayLike<number>, S: readonly number[], K: readonly number[]) {
-  const inside = inclusiveMembership(values, S);
+/**
+ * min: min over S, max over K \ S (0 when S = K), and the component max(0, inside − outside).
+ * product: ∏ over S, ∏ over K \ S of (1 − value) (1 when S = K), and the component inside · outside.
+ */
+export function componentParts(values: ArrayLike<number>, S: readonly number[], K: readonly number[], tnorm: TNorm = "min") {
+  const inside = inclusiveMembership(values, S, tnorm);
+  if (tnorm === "product") {
+    let outside = 1;
+    for (const j of K) if (!S.includes(j)) outside *= 1 - values[j];
+    return { inside, outside, component: inside * outside };
+  }
   let outside = 0;
   for (const j of K) if (!S.includes(j) && values[j] > outside) outside = values[j];
   return { inside, outside, component: Math.max(0, inside - outside) };
 }
 
-export const component = (values: ArrayLike<number>, S: readonly number[], K: readonly number[]) => componentParts(values, S, K).component;
+export const component = (values: ArrayLike<number>, S: readonly number[], K: readonly number[], tnorm: TNorm = "min") => componentParts(values, S, K, tnorm).component;
 
 // ---- combinations --------------------------------------------------------------------------------------------------
 
@@ -345,23 +370,49 @@ export type InclusiveResult = {
  * Inclusive rows by level-wise (Apriori) enumeration. inclusiveMass and inclusiveCount are anti-monotone (T ⊆ T' ⇒
  * value(T') ≤ value(T)), so a combination is a candidate only if every subset one set smaller was kept. Level k joins
  * two kept (k−1)-combinations sharing their first k−2 sets; its contributors are the intersection of the parents'
- * contributors and each contributor's value is the smaller of its two parent values (min over the union).
+ * contributors and each contributor's value is its parent value combined (min or product) with its value in the added
+ * set.
+ *
+ * `exclusive` (product t-norm only): the rows are the product components ∏_S m' · ∏_{K\S} (1 − m'). The enumeration
+ * and its pruning still run on the inclusive mass, an upper bound of the component mass of the same combination and of
+ * every superset, so minMass, maxDegree and the budgets keep exactly the rows they would keep by brute force.
  */
-export function inclusiveCombos(d: Memberships, K: readonly number[], th: Threshold | number | null = null, opts: EnumOptions = {}): InclusiveResult {
+export function inclusiveCombos(
+  d: Memberships, K: readonly number[], th: Threshold | number | null = null, opts: EnumOptions = {}, tnorm: TNorm = "min", exclusive = false,
+): InclusiveResult {
   const { minMass = 0, budget = Infinity, cellBudget = Infinity } = opts;
   const Ks = ascending(K);
   const k = Ks.length;
   const V = truncatedMatrix(d, Ks, th);
+  const product = tnorm === "product";
+  const excl = product && exclusive;
   // no element has m' > 0 in more sets than this, so no higher degree is nonzero
   const maxDegree = Math.min(opts.maxDegree ?? Infinity, maxNonzeroDegree(d, Ks, th));
   let cells = 0;
   type Item = { pos: number[]; mask: number; idx: number[]; vals: number[] };
   const out: Combo[] = [];
   let nonzero = 0;
+  /** Emits the row of a kept item: its inclusive values, or (exclusive) the components of its contributors. */
   const emit = (it: Item, mass: number) => {
+    let idx = it.idx;
+    if (excl) {
+      idx = [];
+      mass = 0;
+      const rest: number[] = []; // positions outside the combination
+      for (let p = 0; p < k; p++) if (!(it.mask & (1 << p))) rest.push(p);
+      const no = rest.length;
+      for (let c = 0; c < it.idx.length; c++) {
+        const base = it.idx[c] * k;
+        let v = it.vals[c];
+        for (let q = 0; q < no; q++) v *= 1 - V[base + rest[q]];
+        if (v > 0) (idx.push(it.idx[c]), (mass += v));
+      }
+      if (mass > 0) nonzero++;
+      if (!keepMass(mass, minMass)) return;
+    }
     const sets = it.pos.map((p) => Ks[p]);
-    out.push({ sets, key: sets.join(","), mass, contributors: it.idx });
-    cells += it.idx.length;
+    out.push({ sets, key: sets.join(","), mass, contributors: idx });
+    cells += idx.length;
   };
   let level: Item[] = [];
   if (maxDegree >= 1)
@@ -372,7 +423,7 @@ export function inclusiveCombos(d: Memberships, K: readonly number[], th: Thresh
         const v = V[x * k + p];
         if (v > 0) (idx.push(x), vals.push(v), (mass += v));
       }
-      if (mass > 0) nonzero++;
+      if (mass > 0 && !excl) nonzero++;
       if (keepMass(mass, minMass)) {
         const it = { pos: [p], mask: 1 << p, idx, vals };
         level.push(it);
@@ -414,12 +465,14 @@ export function inclusiveCombos(d: Memberships, K: readonly number[], th: Thresh
         if (i1[u] < i2[w]) u++;
         else if (i1[u] > i2[w]) w++;
         else {
-          const v = P1.vals[u] < P2.vals[w] ? P1.vals[u] : P2.vals[w];
-          idx.push(i1[u]), vals.push(v), (mass += v);
+          // P2 differs from P1 only in its last set: combine P1's value with the value in that set
+          const m = V[i1[u] * k + pos[deg]], a = P1.vals[u];
+          const v = product ? a * m : a < m ? a : m;
+          if (v > 0) idx.push(i1[u]), vals.push(v), (mass += v);
           u++, w++;
         }
       }
-      if (mass > 0) nonzero++;
+      if (mass > 0 && !excl) nonzero++;
       if (keepMass(mass, minMass)) {
         const it = { pos, mask, idx, vals };
         next.push(it);
@@ -432,9 +485,12 @@ export function inclusiveCombos(d: Memberships, K: readonly number[], th: Thresh
   return { combos: sortCombos(out), nonzero, stoppedAt, stoppedCandidates, maxDegree: stoppedAt === null ? Math.min(deg, maxDegree) : deg };
 }
 
-/** Rows of one mode: chains (additive) or the pruned enumeration (inclusive). */
-export function modeCombos(d: Memberships, K: readonly number[], mode: Mode, th: Threshold | null, opts: EnumOptions = {}): InclusiveResult {
-  if (mode === "inclusive") return inclusiveCombos(d, K, th, opts);
+/** True when the rows come from the pruned enumeration (minMass, maxDegree and the budgets apply while enumerating). */
+export const usesEnumeration = (mode: Mode, tnorm: TNorm) => mode === "inclusive" || tnorm === "product";
+
+/** Rows of one mode: chains (min additive) or the pruned enumeration (inclusive; product additive). */
+export function modeCombos(d: Memberships, K: readonly number[], mode: Mode, th: Threshold | null, opts: EnumOptions = {}, tnorm: TNorm = "min"): InclusiveResult {
+  if (usesEnumeration(mode, tnorm)) return inclusiveCombos(d, K, th, opts, tnorm, mode === "additive");
   const combos = additiveCombos(d, K, th);
   return { combos, nonzero: combos.length, stoppedAt: null, stoppedCandidates: 0, maxDegree: combos.reduce((m, c) => Math.max(m, c.sets.length), 0) };
 }
@@ -563,14 +619,15 @@ export function maxBinCount(rows: Row[], mode: Mode): number {
   return maxBinOf(rows.map((r) => r[mode]));
 }
 
-/** The selected element's reference in row T: its inclusive minimum (original values), and, for the additive band,
- *  the inside minimum and outside maximum of the values used for the components (thresholded when τ is on). */
-export function reference(d: Memberships, x: number, T: readonly number[], K: readonly number[], th: Threshold | number | null) {
+/** The selected element's reference in row T: its inclusive value (min or product of the original values), and, for
+ *  the additive band (min only), the inside minimum and outside maximum of the values used for the components
+ *  (thresholded when τ is on). Product: inside = ∏ over T, outside = ∏ over K \ T of (1 − m'), component = their product. */
+export function reference(d: Memberships, x: number, T: readonly number[], K: readonly number[], th: Threshold | number | null, tnorm: TNorm = "min") {
   const orig = (i: number) => d.P[x * d.L + i];
   const v = new Float64Array(d.L);
   for (const i of K) v[i] = thresholded(orig(i), tauOf(th, i));
-  const parts = componentParts(v, T, K);
-  return { value: Math.min(...T.map(orig)), inside: parts.inside, outside: parts.outside, component: parts.component };
+  const parts = componentParts(v, T, K, tnorm);
+  return { value: inclusiveMembership(d.P.subarray(x * d.L, (x + 1) * d.L), T, tnorm), inside: parts.inside, outside: parts.outside, component: parts.component };
 }
 
 // ---- aggregates over several rows (group headers, query rows) ------------------------------------------------------

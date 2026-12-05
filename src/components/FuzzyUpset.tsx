@@ -2,8 +2,8 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { obsLabel, type Dataset } from "../lib/dataset";
 import {
   aggregate, CELL_BUDGET, defaultSets, emptyCombos, isCrisp, issueSummary, jaccardMatrix, MAX_SETS, MAX_SETS_EMPTY_ROWS, maxBinOf, maxNonzeroDegree,
-  maxRowCount, modeCombos, positiveHistogram, reference, ROW_BUDGET, rowDetail, rowValues, sigmaCounts, similarityOrder,
-  type Combo, type Issue, type Memberships, type Mode, type RowDetail, type RowValues, type Threshold,
+  maxRowCount, modeCombos, positiveHistogram, reference, ROW_BUDGET, rowDetail, rowValues, sigmaCounts, similarityOrder, usesEnumeration,
+  type Combo, type Issue, type Memberships, type Mode, type RowDetail, type RowValues, type Threshold, type TNorm,
 } from "../lib/fuzzyDecomposition";
 import {
   applyFilters, defaultBarRange, describeClause, describeQuery, displayEntries, groupRows, neighbourhood, pickReference, queryMatches, rankChanges, referenceLabel, sortRows,
@@ -69,6 +69,10 @@ export default function FuzzyUpset({ ds, data, issues, simple = false }: { ds: D
 
   const [K, setK] = useState<number[]>(() => defaultSets(data));
   const [mode, setMode] = useState<Mode>("additive");
+  const [tnormSel, setTnorm] = useState<TNorm>("min");
+  // crisp memberships: the product gives the same rows as the minimum
+  const tnorm: TNorm = crisp ? "min" : tnormSel;
+  const enumerated = usesEnumeration(mode, tnorm);
   const [thOn, setThOn] = useState(false);
   const [tauLive, setTauLive] = useState(0.5);
   const [perSetOn, setPerSetOn] = useState(false);
@@ -129,10 +133,10 @@ export default function FuzzyUpset({ ds, data, issues, simple = false }: { ds: D
   const emptyOk = K.length <= MAX_SETS_EMPTY_ROWS;
   const withEmpty = showEmpty && emptyOk;
 
-  // minMass and the maximum degree also prune the inclusive enumeration
+  // minMass and the maximum degree also prune the enumeration (inclusive; product exclusive)
   const result = useMemo(
-    () => modeCombos(data, K, mode, threshold, mode === "inclusive" ? { minMass: withEmpty ? 0 : minMass, maxDegree: hi, budget: ROW_BUDGET, cellBudget: CELL_BUDGET } : {}),
-    [data, K, mode, cutKey, minMass, hi, withEmpty], // eslint-disable-line react-hooks/exhaustive-deps
+    () => modeCombos(data, K, mode, threshold, enumerated ? { minMass: withEmpty ? 0 : minMass, maxDegree: hi, budget: ROW_BUDGET, cellBudget: CELL_BUDGET } : {}, tnorm),
+    [data, K, mode, tnorm, cutKey, minMass, hi, withEmpty], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const all = useMemo(() => (withEmpty ? [...result.combos, ...emptyCombos(K, result.combos)] : result.combos), [result, withEmpty, K]);
   const filters = useMemo(() => ({ minDegree: lo, maxDegree: hi, minMass, minContributors: minContrib }), [lo, hi, minMass, minContrib]);
@@ -140,13 +144,13 @@ export default function FuzzyUpset({ ds, data, issues, simple = false }: { ds: D
   const ranking = useMemo(() => sorted.map((c) => c.key), [sorted]);
 
   // pattern rows of the open rows (lib/patterns.ts), computed once per row and setting
-  const patternCache = useMemo(() => new Map<string, PatternRow[]>(), [all, cut, eps, threshold, K, cols, names]); // eslint-disable-line react-hooks/exhaustive-deps
+  const patternCache = useMemo(() => new Map<string, PatternRow[]>(), [all, cut, eps, threshold, K, cols, names, tnorm]); // eslint-disable-line react-hooks/exhaustive-deps
   const patternsOf = useCallback((c: Combo) => {
     let r = patternCache.get(c.key);
-    const o = { cut, eps, names, cols };
+    const o = { cut, eps, names, cols, tnorm };
     if (!r) patternCache.set(c.key, (r = isPatternRow(c) ? patternChildren(data, c, K, threshold, mode, o) : patternRows(data, c, K, threshold, mode, o)));
     return r;
-  }, [patternCache, data, K, threshold, mode, cut, eps, names, cols]);
+  }, [patternCache, data, K, threshold, mode, tnorm, cut, eps, names, cols]);
 
   // histograms and rings, per row (and pattern row), computed once per row and threshold
   const detailCache = useMemo(() => new Map<string, RowDetail>(), [result, threshold, K, patternCache]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -222,7 +226,7 @@ export default function FuzzyUpset({ ds, data, issues, simple = false }: { ds: D
   const openShown = openable.filter((c) => open.has(c.key)).length;
 
   // rank changes after a change of mode, τ, sort or filters: coloured rows that fade, rows that move
-  const sig = `${mode}|${cutKey}|${sortBy}|${degLo},${degHi},${minMass},${minContrib},${withEmpty}`;
+  const sig = `${mode}|${tnorm}|${cutKey}|${sortBy}|${degLo},${degHi},${minMass},${minContrib},${withEmpty}`;
   const rankRef = useRef({ sig, keys: ranking, delta: new Map<string, number>() as ReadonlyMap<string, number>, epoch: 0 });
   const rank = useMemo(() => {
     const prev = rankRef.current;
@@ -251,16 +255,17 @@ export default function FuzzyUpset({ ds, data, issues, simple = false }: { ds: D
   const refMark = useMemo<RefMark | null>(() => {
     if (!selCombo || refX === null || !contribSet.has(refX)) return null;
     const T = selCombo.sets;
-    const r = reference(data, refX, T, K, threshold);
+    const r = reference(data, refX, T, K, threshold, tnorm);
     const who = short(obsLabel(ds, data.src[refX]), 24);
     return {
       who,
-      label: referenceLabel(who, cols.filter((i) => T.includes(i)).map((i) => names[i]), r.value),
+      label: referenceLabel(who, cols.filter((i) => T.includes(i)).map((i) => names[i]), r.value, tnorm),
       value: r.value,
-      band: mode === "additive" ? { from: r.outside, to: r.inside, component: r.component } : null,
+      band: mode === "additive" && tnorm === "min" ? { from: r.outside, to: r.inside, component: r.component } : null,
+      note: mode === "additive" && tnorm === "product" ? `component = ${num(r.inside)} × ∏(1 − m outside) ${num(r.outside)} = ${num(r.component)}` : null,
       membership: (i) => data.P[refX * data.L + i],
     };
-  }, [selCombo, refX, contribSet, data, K, threshold, ds, cols, names, mode]);
+  }, [selCombo, refX, contribSet, data, K, threshold, ds, cols, names, mode, tnorm]);
   const refRows = useMemo<ReadonlySet<string>>(
     () => (profileAll && refMark && refX !== null ? new Set(sorted.filter((c) => indexOfSorted(c.contributors, refX) >= 0).map((c) => c.key)) : new Set()),
     [profileAll, refMark, refX, sorted],
@@ -355,7 +360,7 @@ export default function FuzzyUpset({ ds, data, issues, simple = false }: { ds: D
     const tauText = !threshold ? "τ off" : perSetOn ? "per-set τ" : `τ = ${num(tau)}`;
     const snap: Snapshot = {
       id: Date.now(),
-      label: `${mode === "additive" ? "exclusive" : mode}, ${tauText}`,
+      label: `${mode === "additive" ? "exclusive" : mode}${tnorm === "product" ? " (product)" : ""}, ${tauText}`,
       details: [
         `sort: ${SORTS.find(([v]) => v === sortBy)![1].toLowerCase()}`,
         `filters: degree ${lo}–${hi}, mass ≥ ${num(minMass)}${minMass ? "" : " (> 0)"}, contributors ≥ ${minContrib}${withEmpty ? ", empty rows shown" : ""}`,
@@ -371,8 +376,8 @@ export default function FuzzyUpset({ ds, data, issues, simple = false }: { ds: D
 
   const nonzeroShown = sorted.filter((c) => c.mass > 0).length;
   const emptyShown = sorted.length - nonzeroShown;
-  const lowerBound = mode === "inclusive" && (result.stoppedAt !== null || (!withEmpty && minMass > 0) || hi < maxDeg);
-  const total = mode === "inclusive" ? result.nonzero : result.combos.length;
+  const lowerBound = enumerated && (result.stoppedAt !== null || (!withEmpty && minMass > 0) || hi < maxDeg);
+  const total = enumerated ? result.nonzero : result.combos.length;
   const showing = `Showing ${nonzeroShown} of ${lowerBound ? "at least " : ""}${total} nonzero combinations${emptyShown ? ` and ${emptyShown} empty ${emptyShown === 1 ? "row" : "rows"}` : ""}`;
   const showingWhy = lowerBound
     ? [
@@ -427,8 +432,12 @@ export default function FuzzyUpset({ ds, data, issues, simple = false }: { ds: D
                 <p className="fs-title">Calculation</p>
                 <div className="fs-field"><span className="fc-lbl">Mode</span>
                   <div className="seg seg-col" role="group" aria-label="Mode">
-                    <button aria-pressed={mode === "inclusive"} onClick={() => setMode("inclusive")} title="Membership in every set of the row (min); other sets unrestricted">Inclusive intersections</button>
-                    <button aria-pressed={mode === "additive"} onClick={() => setMode("additive")} title="Membership above the element's memberships in the other selected sets; the masses add up">Exclusive intersections</button>
+                    <button aria-pressed={mode === "inclusive" && tnorm === "min"} onClick={() => (setMode("inclusive"), setTnorm("min"))} title="Membership in every set of the row (min); other sets unrestricted">Inclusive intersections{crisp ? "" : " (min)"}</button>
+                    <button aria-pressed={mode === "additive" && tnorm === "min"} onClick={() => (setMode("additive"), setTnorm("min"))} title="Membership above the element's memberships in the other selected sets; the masses add up">Exclusive intersections{crisp ? "" : " (min)"}</button>
+                    {!crisp && <>
+                      <button aria-pressed={mode === "inclusive" && tnorm === "product"} onClick={() => (setMode("inclusive"), setTnorm("product"))} title="Product of the memberships in the row's sets; other sets unrestricted">Inclusive intersections (product)</button>
+                      <button aria-pressed={mode === "additive" && tnorm === "product"} onClick={() => (setMode("additive"), setTnorm("product"))} title="Product of the memberships in the row's sets times the product of (1 − membership) in the other selected sets; the masses add up">Exclusive intersections (product)</button>
+                    </>}
                   </div>
                 </div>
                 {!crisp && <div className="fs-btns">
@@ -496,7 +505,7 @@ export default function FuzzyUpset({ ds, data, issues, simple = false }: { ds: D
                     <label className="fp-row"><span className="fp-lbl">Min. contributors</span>
                       <input type="number" min={1} step={1} value={minContrib} onChange={(e) => setMinContrib(Math.max(1, Math.round(+e.target.value || 1)))} />
                     </label>
-                    <p className="fp-hint">In inclusive mode the minimum mass and the maximum degree also prune the enumeration.</p>
+                    <p className="fp-hint">In inclusive mode and in exclusive (product) mode the minimum mass and the maximum degree also prune the enumeration.</p>
                     <button className="fu-link" onClick={() => (setDegLo(null), setDegHi(null), setMinMass(0), setMinContrib(1), setShowEmpty(false))}>Reset filters</button>
                   </Popover>
                   <Popover side label="Query" badge={activeClauses.length ? String(query?.agg.rows ?? 0) : null} title="Select combinations: each set must / may / not be in the row; OR between clauses" wide>
@@ -612,7 +621,7 @@ export default function FuzzyUpset({ ds, data, issues, simple = false }: { ds: D
             {!shelf.length && <span className="fp-hint">all sets selected</span>}
           </div>
           <UpsetMatrix
-            names={names} cols={cols} mode={mode} threshold={threshold} entries={entries} lod={plain ? "compact" : lod} compactStyle={compactStyle} fisheye={!plain && fisheye} crisp={crisp} simple={plain}
+            names={names} cols={cols} mode={mode} tnorm={tnorm} threshold={threshold} entries={entries} lod={plain ? "compact" : lod} compactStyle={compactStyle} fisheye={!plain && fisheye} crisp={crisp} simple={plain}
             N={data.N} range={range} R={R} G={G} onRange={onRange} maxBin={maxBin} violinMax={violinMax} detail={detail} groupAgg={groupAgg} query={query}
             values={values} refElem={refMark ? refX : null} elemLabel={elemLabel} onPick={onPick} profileAll={profileAll} refRows={refRows} open={open} onToggleOpen={onToggleOpen}
             selected={selected} pinned={pinned} onPin={onPin} focusMode={!!keep} reference={refMark} onSelect={onSelect} onToggleGroup={onToggleGroup} tip={tip} onLeave={onLeave}

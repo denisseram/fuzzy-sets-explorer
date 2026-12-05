@@ -55,6 +55,26 @@ the crisp inclusive intersections and exclusive mode the crisp exclusive ("disti
 A component is **not** `min(min over S, 1 − max over K \ S)` (a t-norm with the complement): that does not reconstruct
 the inclusive values.
 
+### Product t-norm
+
+The two modes above use the minimum. The two **(product)** modes use the algebraic product instead; this is the
+probabilistic reading, as if the memberships in the sets were independent:
+
+    inclusiveMembership(x, T) = ∏ over i ∈ T of m(x, i)
+    component(x, S)           = ∏ over i ∈ S of m(x, i) · ∏ over j ∈ K \ S of (1 − m(x, j))
+
+Masses and counts are defined as above. The identities keep their form:
+
+    inclusiveMembership(x, T)       = Σ over S ⊇ T of component(x, S)
+    Σ over all S of component(x, S) = 1 − ∏ over i ∈ K of (1 − m(x, i))   (probabilistic sum)
+
+Product components are not a chain: an element contributes to every *S* that contains its sets with m = 1 and lies
+within its sets with m > 0. Product exclusive rows therefore come from the same level-wise enumeration as inclusive
+rows; the inclusive mass bounds the component mass of a combination and of all its supersets, so the minimum mass and
+the maximum degree prune it exactly. With 0/1 memberships the product modes equal the minimum modes and are not shown.
+In the product modes the reference element's dashed line is at the product of its memberships, and exclusive mode has
+no band (the tooltip gives the component).
+
 ### Threshold mode
 
 Off by default. Memberships below τ are replaced by 0, the others kept:
@@ -88,7 +108,7 @@ Under the title: "Showing 37 of 412 nonzero combinations" (section 11.2).
 
 **Controls bar**
 
-- Row 1: **Mode** (Inclusive intersections | Exclusive intersections); **Reference element** (a searchable field with
+- Row 1: **Mode** (Inclusive intersections | Exclusive intersections, each with the minimum or the product t-norm); **Reference element** (a searchable field with
   the contributors of the selected row); **Threshold** (threshold mode and its sidebar; disabled for crisp data);
   **Snapshot** (section 11.11).
 - Row 2: **Sort**, **Group by**, **Set order**, **Rows** (level of detail), **Fish-eye**, **Filters ▾**, **Query ▾**,

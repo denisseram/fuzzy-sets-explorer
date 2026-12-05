@@ -85,7 +85,10 @@ function Explorer({ ds, simple }: { ds: Dataset; simple: boolean }) {
           row's sets (other sets unrestricted), so it can count in many rows.{" "}
           <strong>Exclusive intersections</strong>: it counts with how far that smallest membership exceeds its largest
           membership in the other selected sets. These parts add up: summed over every row containing a combination they
-          give its inclusive value, and summed over all rows they give the element's largest membership.
+          give its inclusive value, and summed over all rows they give the element's largest membership.{" "}
+          {ds.sets.kind !== "crisp" && <><strong>(product)</strong> modes multiply instead: inclusive, the product of the
+          memberships in the row's sets; exclusive, that product times (1 − membership) for each other selected set. The
+          same sums hold, the total being 1 − ∏(1 − membership).</>}
           {ds.sets.kind === "crisp" ? (
             <><br /><br />
               <strong>Crisp sets</strong>: every membership is 0 or 1, so this is a plain UpSet plot. <strong>Bars</strong>:

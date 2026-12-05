@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bruteForceRows } from "./bruteForce";
 import {
-  additiveCombos, aggregate, combinations, emptyCombos, fuzzyJaccard, inclusiveCombos, jaccardMatrix, maxNonzeroDegree, rowDetail,
+  additiveCombos, aggregate, combinations, emptyCombos, fuzzyJaccard, inclusiveCombos, jaccardMatrix, maxNonzeroDegree, modeCombos, rowDetail,
   sigmaCounts, similarityOrder, upsetRows, validateMemberships, type Combo, type Memberships, type Threshold,
 } from "./fuzzyDecomposition";
 import {
@@ -81,6 +81,64 @@ describe("per-element chains and Apriori vs brute force (1,000 random datasets, 
     expect(keys).not.toContain("0,2");
     expect(keys).toEqual(["0", "1", "0,1", "1,2", "0,1,2"]);
     expect(emptyCombos(K3, additiveCombos(fx, K3)).map((c) => c.key)).toEqual(["2", "0,2"]);
+  });
+});
+
+describe("product t-norm vs brute force", () => {
+  it("inclusive and exclusive product rows match the definitions (1,000 random datasets, with and without τ, per-set τ)", () => {
+    for (let t = 0; t < 1000; t++) {
+      const L = 1 + (t % 6);
+      const d = randomData(1 + Math.floor(rnd() * 25), L);
+      const K = Array.from({ length: L }, (_, i) => i).filter(() => rnd() < 0.85);
+      if (!K.length) K.push(0);
+      const kind = t % 3;
+      const th: Threshold | null = kind === 0 ? null : { tau: randomTau(), beta: 0.5, share: 0.2, perSet: kind === 2 ? Array.from({ length: L }, randomTau) : null };
+      const brute = bruteForceRows(d, K, th, "product");
+      expectSame(modeCombos(d, K, "additive", th, {}, "product").combos, new Map(brute.map((r) => [r.key, r.additive])), d, `additive product #${t}`);
+      expectSame(modeCombos(d, K, "inclusive", th, {}, "product").combos, new Map(brute.map((r) => [r.key, r.inclusive])), d, `inclusive product #${t}`);
+    }
+  });
+  it("identities: Σ_{S ⊇ T} component = inclusive; Σ_S component = 1 − ∏(1 − m)", () => {
+    const d = randomData(80, 5);
+    const K = [0, 1, 2, 3, 4];
+    const inc = new Map(modeCombos(d, K, "inclusive", null, {}, "product").combos.map((c) => [c.key, c.mass]));
+    const add = modeCombos(d, K, "additive", null, {}, "product").combos;
+    for (const T of combinations(K)) {
+      const sum = add.filter((c) => T.every((i) => c.sets.includes(i))).reduce((s, c) => s + c.mass, 0);
+      expect(sum, T.join(",")).toBeCloseTo(inc.get(T.join(",")) ?? 0, 9);
+    }
+    let union = 0;
+    for (let x = 0; x < d.N; x++) union += 1 - K.reduce((p, i) => p * (1 - d.P[x * d.L + i]), 1);
+    expect(add.reduce((s, c) => s + c.mass, 0)).toBeCloseTo(union, 9);
+  });
+  it("crisp data: product rows equal min rows in both modes", () => {
+    const d = data([["a", 1, 0, 1], ["b", 1, 1, 1], ["c", 0, 1, 0], ["d", 0, 0, 0], ["e", 1, 0, 1]]);
+    const strip = (cs: readonly Combo[]) => cs.map((c) => [c.key, c.mass, c.contributors]);
+    for (const mode of ["inclusive", "additive"] as const)
+      expect(strip(modeCombos(d, K3, mode, null, {}, "product").combos), mode).toEqual(strip(modeCombos(d, K3, mode, null, {}, "min").combos));
+  });
+  it("fixture: exclusive product masses", () => {
+    // E1 (0.8, 0.7, 0.5): A 0.8·0.3·0.5 = 0.12, AB 0.28, ABC 0.28, …; E3 contributes nothing
+    const add = new Map(modeCombos(fx, K3, "additive", null, {}, "product").combos.map((c) => [c.key, c]));
+    expect(add.get("0,1,2")!.mass).toBeCloseTo(0.8 * 0.7 * 0.5 + 0.2 * 0.9 * 0.4, 12);
+    expect(add.get("0,1")!.mass).toBeCloseTo(0.8 * 0.7 * 0.5 + 0.2 * 0.9 * 0.6 + 0.6 * 0.6, 12);
+    expect(add.get("0,1")!.contributors.map((x) => fx.ids[x])).toEqual(["E1", "E2", "E4"]);
+    expect(add.has("2")).toBe(true);
+  });
+  it("minMass and maximum degree prune exclusive product rows exactly", () => {
+    const d = randomData(60, 6);
+    const K = [0, 1, 2, 3, 4, 5];
+    const brute = bruteForceRows(d, K, null, "product");
+    for (const minMass of [0, 0.5, 2, 5, 10]) {
+      const got = modeCombos(d, K, "additive", null, { minMass }, "product").combos;
+      const want = brute.filter((r) => r.additive.mass > 0 && r.additive.mass >= minMass - 1e-9).map((r) => r.key).sort();
+      expect(got.map((c) => c.key).sort(), `minMass ${minMass}`).toEqual(want);
+    }
+    for (const maxDegree of [1, 2, 3]) {
+      const got = modeCombos(d, K, "additive", null, { maxDegree }, "product").combos;
+      const want = brute.filter((r) => r.additive.mass > 0 && r.sets.length <= maxDegree).map((r) => r.key).sort();
+      expect(got.map((c) => c.key).sort(), `maxDegree ${maxDegree}`).toEqual(want);
+    }
   });
 });
 

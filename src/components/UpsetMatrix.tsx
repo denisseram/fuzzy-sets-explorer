@@ -1,6 +1,6 @@
 import { scaleLinear, select } from "d3";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { binLabel, BIN_EDGES, N_BINS, tauOf, type Combo, type Mode, type RowDetail, type RowValues, type Threshold } from "../lib/fuzzyDecomposition";
+import { binLabel, BIN_EDGES, N_BINS, tauOf, type Combo, type Mode, type RowDetail, type RowValues, type Threshold, type TNorm } from "../lib/fuzzyDecomposition";
 import { holeRadius } from "../lib/fuzzyUpset";
 import {
   autoFullRows, autoRowHeight, countEntries, horizon, layout, lodOf, MAX_WRAPS, rankChangeIntensity, rankChanges, ROW_FULL, stubText, type Entry, type Group, type LodSetting, type Placed,
@@ -56,8 +56,10 @@ export type RefMark = {
   who: string;
   label: string;
   value: number;
-  /** Additive mode: the band from the outside maximum to the inside minimum (its width is the component). */
+  /** Additive mode, min t-norm: the band from the outside maximum to the inside minimum (its width is the component). */
   band: { from: number; to: number; component: number } | null;
+  /** Additive mode, product t-norm: how the component is computed (a tooltip line). */
+  note?: string | null;
   /** Per set of the dataset: the element's original membership. */
   membership: (set: number) => number;
 };
@@ -224,6 +226,8 @@ export type MatrixProps = {
   /** Selected sets in column order. */
   cols: number[];
   mode: Mode;
+  /** The t-norm of the intersections (default min). */
+  tnorm?: TNorm;
   threshold: Threshold | null;
   entries: Entry[];
   lod: LodSetting;
@@ -324,7 +328,8 @@ function UpsetMatrix(p: MatrixProps) {
   const barL = colX(k) + (p.simple ? GAP : PIN_W + 4), barR = barL + BAR_W, lblX = barR + 8;
   const hx = (c: number, v: number) => colX(c) + HIST_X + v * HIST_W;
   const rowName = (T: readonly number[]) => cols.filter((s) => T.includes(s)).map((i) => names[i]).join(" ∩ ") + T.filter((s) => !cols.includes(s)).map((s) => ` ∩ ${names[s]}`).join("");
-  const modeName = mode === "inclusive" ? "inclusive intersection" : "exclusive intersection";
+  const tnorm = p.tnorm ?? "min";
+  const modeName = `${mode === "inclusive" ? "inclusive" : "exclusive"} intersection${tnorm === "product" ? " (product)" : ""}`;
   const headTotal = HEAD + (p.query ? QUERY_H : 0);
 
   // row height (level of detail) and layout
@@ -583,7 +588,8 @@ function UpsetMatrix(p: MatrixProps) {
   /**
    * Full cells: per set of the row, the points (contributors at their original membership, jittered left of the axis)
    * and the half violin right of it; rings get a grey violin. The reference element's profile: a curve through its
-   * points, a dashed line at its minimum and (additive) the band from the outside maximum to the inside minimum.
+   * points, a dashed line at its minimum (product t-norm: at the product) and (additive, min) the band from the outside
+   * maximum to the inside minimum.
    */
   const fullCells = (c: Combo, h: number, det: RowDetail, rings: Map<number, RowDetail["rings"][number]>, isSel: boolean, dim: number, name: string, owner: string, pat: PatternRow | null) => {
     const n = c.contributors.length;
@@ -598,7 +604,7 @@ function UpsetMatrix(p: MatrixProps) {
     const at = x !== null && (isSel ? reference !== null : p.profileAll) ? indexOfSorted(vals.idx, x) : -1;
     const ref = at >= 0 ? x! : null;
     const refV = (j: number) => vals.values[j][at];
-    const refMin = ref === null ? 0 : isSel && reference ? reference.value : Math.min(...part.map((q) => refV(q.j)));
+    const refMin = ref === null ? 0 : isSel && reference ? reference.value : tnorm === "product" ? part.reduce((m, q) => m * refV(q.j), 1) : Math.min(...part.map((q) => refV(q.j)));
     const profile = ref === null ? [] : part.map((q) => [colX(q.ci) + pointDx(ref), yOf(refV(q.j))] as const);
     const shown = pointsToDraw(vals.idx, vals.values, ref);
     const capped = n > MAX_POINTS;
@@ -688,9 +694,10 @@ function UpsetMatrix(p: MatrixProps) {
             <line x1={px0} x2={px1} y1={yOf(refMin)} y2={yOf(refMin)} stroke="var(--select)" strokeWidth={1.5} strokeDasharray="4 3" pointerEvents="none" />
             <rect
               x={px0} y={yOf(refMin) - 3} width={px1 - px0} height={6} fill="transparent"
-              onMouseMove={(ev) => (ev.stopPropagation(), tip(ev, isSel && reference ? reference.label : `${p.elemLabel(ref)}: min = ${fmt(refMin)}`, [
+              onMouseMove={(ev) => (ev.stopPropagation(), tip(ev, isSel && reference ? reference.label : `${p.elemLabel(ref)}: ${tnorm === "product" ? "product" : "min"} = ${fmt(refMin)}`, [
                 part.map((q) => `${names[q.s]} = ${fmt(refV(q.j))}`).join(", "),
                 ...(isSel && reference?.band ? [`component band ${fmt(reference.band.from)}–${fmt(reference.band.to)} (width ${fmt(reference.band.component)})`] : []),
+                ...(isSel && reference?.note ? [reference.note] : []),
               ]))}
             />
           </g>

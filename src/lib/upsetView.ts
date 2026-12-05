@@ -186,7 +186,8 @@ export function autoRowHeight(setting: LodSetting, entries: readonly Entry[], av
 // ---- reference element ---------------------------------------------------------------------------------------------
 
 /** "E1: min(A, B) = 0.70": the reference element's label (set names in column order). */
-export const referenceLabel = (who: string, setNames: readonly string[], value: number) => `${who}: min(${setNames.join(", ")}) = ${value.toFixed(2)}`;
+export const referenceLabel = (who: string, setNames: readonly string[], value: number, tnorm: "min" | "product" = "min") =>
+  `${who}: ${tnorm === "product" ? "product" : "min"}(${setNames.join(", ")}) = ${value.toFixed(2)}`;
 
 /**
  * A click on element x's point in row `key`: x becomes the reference element and the row is selected; a click on the
